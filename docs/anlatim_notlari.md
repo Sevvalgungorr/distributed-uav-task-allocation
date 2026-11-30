@@ -95,3 +95,24 @@ Yeni özellikler eklendikçe bu dosyanın sonuna yazılır.
   Uçuş hatasız: arm → kalkış → offboard → iniş → "Disarmed by landing"; failsafe yok; uyarılar yalnızca arm öncesindeki bilinen açılış uyarıları.
 - **Neden orijinal engelin içinde:** Görev 1 şeridi engel 5'in kenarının tam üzerinde (iki ucu engelin iki köşesi). Yazarların modelinde engel %95 küçültüldüğü için kenar boyunca ince bir izinli bant var; geçiş bu bantta, kenara paralel gidiyor. Bu, makaledeki mesafe modelinin kendisi.
 - **Hocaya nasıl anlatırım:** "Yeni yolda İHA, algoritmanın kullandığı engelin içine neredeyse hiç girmiyor ve planlanan köşeden 5 cm geçiyor. Gazebo'daki blok farklı bir yöntemle küçültüldüğü için sivri köşede görüntüyle plan uyuşmuyordu; bunu çizimi planlayıcıyla aynı şekle getirerek düzelteceğim."
+
+---
+
+## Adım 3 — Gazebo'da canlı çizim (26 Kasım 2026)
+
+### 3.1 İHA üstünde büyük renkli işaret (`swarm_viz/live_markers.py`)
+- **Ne yapıyor:** Her İHA'nın 1,5 m üstüne İHA renginde 1,8 m çaplı bir küre ve küreden yere inen ince bir çubuk çiziyor (İHA-1 mavi, İHA-2 turuncu). İşaret İHA ile birlikte saniyede 5 kez güncelleniyor. Program kapanınca çizdiklerini siliyor.
+- **Neden:** Sabit kamera bütün alanı gösterdiği için 0,5 m'lik İHA birkaç piksel kalıyordu. Küre bir harita iğnesi gibi İHA'nın yerini uzaktan gösteriyor; çubuk ise İHA'nın yerden yüksekte olduğunu ve tam olarak hangi noktanın üstünde durduğunu belli ediyor.
+- **Veri nereden:** Konum, PX4'ün yer istasyonuna yolladığı telemetriden (UDP 14550; her İHA kendi Sistem ID'siyle). Enlem/boylam, dünya dosyasındaki başlangıç noktasına göre metreye çevriliyor (`swarm_viz/geo.py`). Çizim Gazebo'nun işaretçi (marker) servisiyle yapılıyor; işaretçi, sahneye çalışırken eklenen ve fiziği etkilemeyen geçici şekil. Boyutlar görselleştirme ayarı (`viz_config.py`).
+- **Hocaya nasıl anlatırım:** "Uçuş programına dokunmadan, ayrı bir izleme programı İHA'ların telemetrisini dinleyip Gazebo'ya işaret çiziyor. Kaç İHA varsa kendiliğinden buluyor ve her birine kendi rengini veriyor."
+
+### 3.2 Geçilen iz
+- **Ne yapıyor:** İHA'nın uçtuğu yolu, İHA renginde, uçuş yüksekliğinde zemine paralel 0,4 m genişliğinde bir şerit olarak bırakıyor. İHA her 0,5 m ilerlediğinde ize bir nokta ekleniyor; yerdeyken iz kaydedilmiyor.
+- **Neden:** Hoca İHA'nın nereye gittiğini görmek istiyor; iz, nereden geçtiğini kalıcı olarak gösteriyor. Gazebo çizgileri 1 piksel çizdiği için ince çizgi yerine şerit kullanıldı. Seyrek nokta (0,5 m) ve 200 noktalık parçalar, her güncellemede yalnızca son parçanın yeniden gönderilmesini sağlıyor; böylece simülasyon yavaşlamıyor.
+- **Veri nereden:** 3.1'deki telemetri konumu. Şerit geometrisi saf Python'la hesaplanıyor (`swarm_viz/trail.py`, birim testli).
+- **Hocaya nasıl anlatırım:** "İz, PX4'ün gerçekten bildirdiği konumdan çiziliyor, planlanan yoldan değil. Bir sonraki adımda planlanan yolu kesik çizgiyle ekleyince plan ile gerçekleşen yol yan yana görünecek."
+
+### 3.3 Teknik not: Gazebo'nun işaretçi servisi tek yönlü
+- **Ne buldum:** `/marker` servisi istek alıyor ama hiç yanıt göndermiyor (yanıt türü `gz.msgs.Empty`). Python modülü yanıt beklediği için ilk denemede her istek zaman aşımına düşüyor ve programı tıkıyordu.
+- **Çözüm:** İstekler 5 ms zaman aşımıyla "gönder ve bekleme" biçiminde gönderiliyor. Denemede 50 isteğin 50'si çizildi. Bağlantı, yanıt veren `/marker/list` servisiyle sahnedeki işaretçiler sayılarak kontrol ediliyor.
+- **Hocaya nasıl anlatırım:** "Gazebo'nun çizim servisinin yanıt vermediğini fark ettim; programı buna göre yazdım ve çizimin gerçekten yapıldığını sahnedeki işaretçileri sayarak doğruladım."
