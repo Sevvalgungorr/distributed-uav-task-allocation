@@ -361,6 +361,63 @@ Mevcut yöntem (`make px4_sitl gz_x500` ve `default` dünya) hiç değişmeden �
 
 **Zorluk / süre:** Zor. **≈ 3–5 gün** (+ ışık/kamera 0,5).
 
+**Durum (2 Aralık 2026):** Geçilen iz ✅. Küre + çubuk LEGACY; yerine görseli 4 kat büyütülmüş İHA (`uav_model.py`, Deneme A) ✅. 3 m daire + yön oku yazıldı, varsayılan kapalı ✅. Sıradaki parça A0.4.1.
+
+#### A0.4.1 — Planlanan rota, aktif şerit, biten şerit · **Plan onaylandı (2 Aralık 2026), tek düzeltmeyle: rota iz yüksekliğinde**
+
+**Amaç:** Atamanın sonucunu sahnede görünür yapmak: İHA'nın hangi görevleri hangi sırayla uçacağını, şu anda hangi şeridi taradığını ve hangilerini bitirdiğini göstermek. Görselleştirme bu bilgiyi yalnızca A0.0.5 arayüzünden okur. Bu yüzden CBBA eklendiğinde de aynı kod çalışır (atamanın kaynağı `"cbba"` olur).
+
+**Veri (hiçbiri uydurulmaz):**
+- Görev sırası ve yön: `assignment` mesajı (`swarm_sim/mission_events.py`). Mesajda `scenario`, `assignment` ve isteğe bağlı `reversed` alanları var.
+- Şerit uçları ve engeller: mesajdaki senaryo dosyası (`swarm_core/dataset.py`).
+- Geçiş yolu: `fly_task.transit_waypoints` fonksiyonu **aynen çağrılır**. Böylece çizilen rota, İHA'nın gerçekten uçtuğu köşelerle aynı olur (K13, `swarm_core/environment.py`).
+- Başlangıç noktası: veri setinin sol alt köşesi. `fly_task.py` ile aynı (`here = (min_x, min_y)`).
+- Aktif ve biten şerit: `task_started` ve `task_finished` olayları.
+- Dünya koordinatı = veri seti koordinatı (`make_world.py` şeritleri veri seti x, y ile çiziyor), yani dönüşüm gerekmez.
+
+**Çizim (hepsi `swarm_viz/live_markers.py`, İHA renginde):**
+
+| Öğe | Biçim | Yükseklik | Ne zaman |
+|---|---|---|---|
+| Planlanan rota | Kesik şerit: kısa dikdörtgenler, tek `TRIANGLE_LIST` (her İHA için bir işaretçi) | İz yüksekliği: z = 2,5 m + 0,1 m | `assignment` gelince bir kez çizilir |
+| Aktif şerit | Şeridin üstünde geniş, İHA renginde dolu şerit | z = 0,03 m | `task_started` → çizilir |
+| Biten şerit | Aynı yerde yeşil şerit (aktif şeridin yerine geçer) | z = 0,03 m | `task_finished` → yeşile döner |
+
+- **Kesik çizgi neden dikdörtgenlerle:** Gazebo'da kesik çizgi türü yok ve çizgiler 1 piksel çiziliyor (3.2). İz ile aynı yöntem kullanılır (`trail.ribbon`).
+- **Rota neden iz yüksekliğinde (kullanıcı kararı, 2 Aralık 2026):** Sabit kamera 45° eğik bakıyor. Rota zeminde, iz 2,5 m'de olsaydı ikisi ekranda kaymış görünür ve "İHA rotadan sapıyor" sanılırdı. Rota bu yüzden PX4'ün varsayılan kalkış irtifasında (2,5 m, `get_takeoff_altitude()` ile okundu, CLAUDE.md Aşama 1; `fly_task` bu irtifada uçuyor) çizilir. İzin 0,1 m üstünde ve izden daha açık renkte çizilir; böylece iz üstüne gelince kesikler kaybolmaz ve titreşme (z-fighting) olmaz. Aktif/biten şerit vurgusu zeminde, gri şeridin üstünde kalır. Yükseklik `ROUTE_Z_M` ayarıyla değiştirilebilir.
+- **Gri şerit neden boyanmıyor:** Gri şeritler dünya dosyasında (SDF). Çalışırken renkleri değiştirilemiyor (A0.4 tablosu). Bu yüzden üstüne işaretçi çizilir.
+- **Sıfır uzunlukta şerit** (veri setinde var): `make_world.py` gibi küçük kare olarak çizilir.
+- **Kesik çizgi bittiğinde silinmez:** Plan baştan sona görünür kalır, iz onun üstünden geçer. Böylece "plan ile gerçekleşen" yan yana görünür.
+
+**Yeni görselleştirme ayarları** (`viz_config.py`; kaynağı yok, deney parametresi değil):
+`ROUTE_DASH_M = 1.0`, `ROUTE_GAP_M = 0.6`, `ROUTE_WIDTH_M = 0.2`, `ROUTE_Z_M = 2.5`, `ROUTE_ABOVE_TRAIL_M = 0.1`, `ROUTE_LIGHTEN = 0.5` (İHA rengini beyaza doğru açar), `LANE_ACTIVE_WIDTH_M = 0.5`, `LANE_DONE_WIDTH_M = 0.35`, `LANE_Z_M = 0.03`, `LANE_DONE_COLOR = (0.20, 0.80, 0.25)`, `ROUTE_ENABLED = True` (`--no-route` ile kapanır).
+
+**Dosyalar:**
+- **Yeni:** `swarm_viz/route.py` (saf geometri, Gazebo'ya bağımlı değil):
+  - `planned_legs(env, start, tasks, reversed)` → her görev için (geçiş köşeleri, şerit başı, şerit sonu)
+  - `dashes(points, dash, gap)` → kesik parçalar
+- **Değişen:** `swarm_viz/live_markers.py`. `127.0.0.1:15600` için UDP dinleyici eklenir (asyncio, standart kütüphane), yanında rota ve şerit durumu tutulur. `viz_config.py`'ye ayarlar eklenir.
+- **Değişmeyen:** `fly_task.py`, `mission_events.py`, `make_world.py`, PX4 dosyaları.
+- **Test:** `tests/test_route.py`:
+  - Rota köşeleri `transit_waypoints` ile birebir aynı.
+  - `reversed` şeridin uçlarını değiştiriyor.
+  - Kesik parçaların hepsi yolun üstünde; toplam uzunluk ≈ yol × dash / (dash + gap).
+  - Olay sırası doğru işleniyor: assignment → started → finished. Bilinmeyen görevde program çökmüyor.
+  - `build_assignment` ile üretilen gerçek mesaj ayrıştırılıyor.
+
+**Bilinen sınırlar ve riskler:**
+- **Başlatma sırası:** `fly_task` atamayı yalnızca başta bir kez gönderiyor. `live_markers` ondan önce açık olmalı (CLAUDE.md §15'teki sıra zaten böyle). Sonra açılırsa rota çizilmez; şerit olayları gelince uyarı yazılır.
+- **Port 15600 tek dinleyici:** İleride 2D harita (A0.1, henüz yok) aynı portu dinlemek isterse ikisi birden alamaz. O zaman ikinci bir port ya da yönlendirici gerekir. Şimdilik çakışma yok.
+- **Renk çakışması:** Yeşil (biten şerit) İHA-3'ün rengine yakın. 1–2 İHA'da sorun yok; 3+ İHA'ya geçince İHA-3 rengi değiştirilecek.
+- **2 İHA:** Başlangıç noktası `fly_task` gibi alan köşesi. İkinci İHA (0,3)'ten kalkarsa rotanın ilk ayağı 3 m kaymış görünür. Çok İHA'lı uçuş kodu yazılınca başlangıç, atama mesajına eklenir.
+
+**Deneme yöntemi:**
+1. `python -m pytest tests/ -v`
+2. **Uçuşsuz deneme:** Gazebo + `live_markers` açık, PX4 kapalı. Küçük bir komut `MissionEventSender` ile sahte atama ve olay gönderir (görev 1–4). Beklenen: kesik rota hemen görünür; `task_started 1` → şerit 1 mavi; `task_finished 1` → şerit 1 yeşil.
+3. **Uçuşlu deneme:** CLAUDE.md §15'teki tam sıra, `fly_task ... --tasks 1 2 3 4`. Beklenen: iz kesik rotanın üstünden geçer (yükseklik farkı dışında); her şerit taranırken renkli, bitince yeşil olur. Video çekilir.
+
+**Süre:** ≈ 1 gün.
+
 ---
 
 ### A0.5 — Performans ölçümü (RTF) · **CBBA öncesi**

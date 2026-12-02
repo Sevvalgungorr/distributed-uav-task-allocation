@@ -201,7 +201,7 @@ Bağlantı testi başarılı (Sistem ID: 1). Çalışan kod: `swarm_sim/connect_
 
 **Aşama 2 — Çoklu İHA simülasyonu:** Gazebo'da birden fazla x500, her İHA için ayrı PX4 örneği, Python'dan her İHA'yı ayrı kontrol. Önce 2–3 İHA, sonra 5 İHA.
 - *İlk adım tamamlandı:* 2 İHA (`-i 0` → 14540 / Sistem ID 1, `-i 1` → 14541 / Sistem ID 2, Gazebo konumları (0,0) ve (0,3)) ile eşzamanlı kalkış–bekleme–iniş (`swarm_sim/multi_takeoff_land.py`) simülasyonda başarıyla çalıştı.
-- *Gazebo kamera notu (DENENMEDİ):* PX4 her İHA'yı başlatırken Gazebo kamerasını ona kilitliyor (`px4-rc.gzsim`). Aynı betik `PX4_GZ_NO_FOLLOW` ortam değişkeni tanımlıysa takibi hiç başlatmıyor; PX4 başlatma komutlarının başına `PX4_GZ_NO_FOLLOW=1` eklemek bunu önlemeli. Betiği okuyarak çıkarıldı, henüz denenmedi.
+- *Gazebo kamera notu (2 Aralık 2026'da Deneme A'da kullanıldı, bkz. bölüm 15):* PX4 her İHA'yı başlatırken Gazebo kamerasını ona kilitliyor (`px4-rc.gzsim`). Aynı betik `PX4_GZ_NO_FOLLOW` ortam değişkeni tanımlıysa takibi hiç başlatmıyor; PX4 başlatma komutlarının başına `PX4_GZ_NO_FOLLOW=1` eklemek bunu önlemeli. Önce betiği okuyarak çıkarıldı; kullanıcı Deneme A'da bu değişkenle çalıştırdı.
 
 **Aşama 3 — Dağıtık görev atama:** CBBA'yı Python'da geliştirmek, teklif ve maliyet fonksiyonları, görev çakışmalarını engellemek, merkezi karar verici olmadan paylaşım, birim testleri.
 
@@ -289,7 +289,8 @@ python -m swarm_viz.uav_model --count 1  # x500_vis_0 -> (0,0)
 
 # Terminal 2 — PX4, hazır modele bağlanır (.venv KAPALI)
 cd ~/PX4-Autopilot
-PX4_SYS_AUTOSTART=4001 PX4_GZ_MODEL_NAME=x500_vis_0 ./build/px4_sitl_default/bin/px4 -i 0
+PX4_SYS_AUTOSTART=4001 PX4_GZ_MODEL_NAME=x500_vis_0 PX4_GZ_NO_FOLLOW=1 ./build/px4_sitl_default/bin/px4 -i 0
+# PX4_GZ_NO_FOLLOW=1: Gazebo kamerası İHA'ya kilitlenmez, sabit görünüm kalır (kullanıcının Deneme A komutu)
 
 # Terminal 3 — canlı çizim (iz; daire için --footprint)
 cd ~/suruiha && source .venv/bin/activate

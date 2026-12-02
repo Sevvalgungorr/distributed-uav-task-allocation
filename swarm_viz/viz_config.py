@@ -70,3 +70,20 @@ ARROW_LENGTH_M = 0.6
 ARROW_WIDTH_M = 0.45
 ARROW_GAP_M = 0.15                # daire kenarı ile ok tabanı arasındaki boşluk
 ARROW_MIN_SPEED_MS = 0.3          # bundan yavaşken (havada asılı / dururken) ok gizlenir
+
+# --- Planlanan rota, aktif şerit, biten şerit (A0.4.1; swarm_viz/route.py) ---
+# Görselleştirme ayarları; atama ve olaylar A0.0.5 arayüzünden (mission_events) gelir.
+ROUTE_ENABLED = True              # komut satırında --route / --no-route
+# Rota iz yüksekliğinde (kullanıcı kararı, 2 Aralık 2026): eğik kamerada iz ile üst üste görünsün.
+# 2,5 m = PX4 varsayılan kalkış irtifası (get_takeoff_altitude ile okundu, CLAUDE.md Aşama 1);
+# fly_task bu irtifada uçar. PX4 kalkış irtifası değişirse burası da değişmeli.
+ROUTE_Z_M = 2.5
+ROUTE_ABOVE_TRAIL_M = 0.1         # izin biraz üstünde: iz üstüne gelince kesikler kaybolmasın, titreşmesin
+ROUTE_LIGHTEN = 0.5               # İHA rengini beyaza doğru açar (0 = aynı renk, 1 = beyaz): izden ayırt edilsin
+ROUTE_DASH_M = 1.0
+ROUTE_GAP_M = 0.6
+ROUTE_WIDTH_M = 0.2
+LANE_Z_M = 0.03                   # zemin; gri şeridin (0,01 m) üstü, daireden (0,05 m) altı
+LANE_ACTIVE_WIDTH_M = 0.5         # taranan şerit: İHA renginde
+LANE_DONE_WIDTH_M = 0.35          # biten şerit: yeşil
+LANE_DONE_COLOR = (0.20, 0.80, 0.25)   # not: İHA-3 rengine yakın; 3+ İHA'da İHA-3 rengi değişecek
