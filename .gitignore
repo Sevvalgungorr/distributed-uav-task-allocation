@@ -21,3 +21,5 @@ Thumbs.db
 # Uretilen Gazebo dunyalari (swarm_viz/make_world.py ile yeniden uretilir)
 worlds/*.sdf
 worlds/*.gui.config
+# Uretilen buyutulmus IHA modeli (swarm_viz/uav_model.py ile yeniden uretilir)
+models/

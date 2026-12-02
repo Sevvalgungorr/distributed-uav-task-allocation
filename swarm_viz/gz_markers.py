@@ -52,14 +52,30 @@ def vertical_cylinder(marker_id, x, y, z_bottom, z_top, diameter, rgb, ns=cfg.MA
     return m
 
 
-def triangle_strip(marker_id, vertices, rgb, ns=cfg.MARKER_NAMESPACE):
-    m = Marker(ns=ns, id=marker_id, action=Marker.ADD_MODIFY, type=Marker.TRIANGLE_STRIP)
+def _triangles(kind, marker_id, vertices, rgb, alpha, ns):
+    m = Marker(ns=ns, id=marker_id, action=Marker.ADD_MODIFY, type=kind)
     m.scale.x = m.scale.y = m.scale.z = 1.0
     for x, y, z in vertices:
         p = m.point.add()
         p.x, p.y, p.z = x, y, z
-    _set_color(m, rgb)
+    _set_color(m, rgb, alpha)
     return m
+
+
+def triangle_strip(marker_id, vertices, rgb, alpha=1.0, ns=cfg.MARKER_NAMESPACE):
+    return _triangles(Marker.TRIANGLE_STRIP, marker_id, vertices, rgb, alpha, ns)
+
+
+def triangle_fan(marker_id, vertices, rgb, alpha=1.0, ns=cfg.MARKER_NAMESPACE):
+    return _triangles(Marker.TRIANGLE_FAN, marker_id, vertices, rgb, alpha, ns)
+
+
+def triangle_list(marker_id, vertices, rgb, alpha=1.0, ns=cfg.MARKER_NAMESPACE):
+    return _triangles(Marker.TRIANGLE_LIST, marker_id, vertices, rgb, alpha, ns)
+
+
+def delete(marker_id, ns=cfg.MARKER_NAMESPACE):
+    return Marker(ns=ns, id=marker_id, action=Marker.DELETE_MARKER)
 
 
 def delete_all(ns=cfg.MARKER_NAMESPACE):

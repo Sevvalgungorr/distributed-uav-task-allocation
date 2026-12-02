@@ -116,3 +116,24 @@ Yeni özellikler eklendikçe bu dosyanın sonuna yazılır.
 - **Ne buldum:** `/marker` servisi istek alıyor ama hiç yanıt göndermiyor (yanıt türü `gz.msgs.Empty`). Python modülü yanıt beklediği için ilk denemede her istek zaman aşımına düşüyor ve programı tıkıyordu.
 - **Çözüm:** İstekler 5 ms zaman aşımıyla "gönder ve bekleme" biçiminde gönderiliyor. Denemede 50 isteğin 50'si çizildi. Bağlantı, yanıt veren `/marker/list` servisiyle sahnedeki işaretçiler sayılarak kontrol ediliyor.
 - **Hocaya nasıl anlatırım:** "Gazebo'nun çizim servisinin yanıt vermediğini fark ettim; programı buna göre yazdım ve çizimin gerçekten yapıldığını sahnedeki işaretçileri sayarak doğruladım."
+
+### 3.4 Büyütülmüş İHA görüntüsü (`swarm_viz/uav_model.py`) (30 Kasım – 2 Aralık 2026)
+- **Ne yapıyor:** PX4'ün x500 modelinin bir kopyasını üretiyor ve bu kopyada yalnızca İHA'nın görüntüsünü 4 kat büyütüyor. Kopyayı Gazebo'ya `x500_vis_0` adıyla koyuyor; PX4 de yeni bir İHA yaratmak yerine bu hazır modele bağlanıyor. 3.1'deki küre ve çubuk artık çizilmiyor; kodları silinmedi, LEGACY olarak işaretlendi.
+- **Neden:** Küre İHA'nın yerini gösteriyordu ama İHA'nın kendisi yine görünmüyordu. Gazebo'nun işaretçilerinde hazır 3B model türü olmadığı için İHA'nın kendisini büyük göstermek tek yoldu.
+- **Fizik değişmedi mi?** Değişmedi. Kütle, eylemsizlik, çarpışma kutuları, motorlar ve sensörler PX4'ün dosyalarından okunup aynen kopyalanıyor. Bunu bir test, orijinal dosyayla karşılaştırarak kontrol ediyor (`tests/test_uav_model_footprint.py`). PX4 klasörüne hiçbir şey yazılmıyor. Pervaneler büyük görüntüde dönmüyor, çünkü büyütülmüş pervane gerçek pervanenin dönme noktasına sığmıyor. Bu durum yalnızca görüntüyü etkiliyor.
+- **Veri nereden:** 4 kat büyütme bir görselleştirme ayarı (`viz_config.UAV_VISUAL_SCALE`). PX4'ün hazır modele bağlanması, `px4-rc.gzsim` betiğinin `PX4_GZ_MODEL_NAME` dalıyla yapılıyor; PX4 kodu değişmedi.
+- **Deneme A (2 Aralık 2026):** Büyük İHA ve iz açıktı, daire kapalıydı. PX4 `x500_vis_0`'a bağlandı, AC10_0000 görev 1–4 sorunsuz uçuldu ve video kaydı alındı. Seçilen görünüm bu.
+- **Hocaya nasıl anlatırım:** "İHA'nın yalnızca görüntüsünü büyüttüm, uçuşu etkileyen hiçbir değeri değiştirmedim. Bunu otomatik testle kontrol ediyorum. Böylece sabit kamerada İHA'nın kendisi ve bıraktığı iz görünüyor."
+
+### 3.5 Zemindeki 3 m tarama dairesi ve yön oku (`swarm_viz/footprint.py`), varsayılan kapalı
+- **Ne yapıyor:** İHA'nın altında, zeminde 3 m çaplı ince kenarlı, çok saydam bir daire ve dairenin dışında İHA'nın gittiği yönü gösteren küçük bir ok çiziyor. İHA yavaşken ok gizleniyor.
+- **Neden kapalı:** Deneme A'da büyük İHA ve iz yeterince anlaşılır bulundu. Kod duruyor; `python -m swarm_viz.live_markers --footprint` ile açılıyor.
+- **Veri nereden:** 3 m çap veri setinden geliyor (CoverageTasks README: "sweep-width of 3 meters") ve görselleştirme ayarı değil. Kalınlık, saydamlık ve ok boyu görselleştirme ayarı. Yön, PX4'ün hız telemetrisinden alınıyor.
+- **Hocaya nasıl anlatırım:** "Daire, İHA'nın bir geçişte taradığı genişliği veri setindeki değerle gösteriyor. Gerektiğinde tek bir seçenekle açılabiliyor."
+
+### 3.6 Teknik not: Gazebo penceresinin donması (30 Kasım 2026)
+- **Belirti:** Gazebo penceresi açılıyor ama tıklanmıyordu; başlıkta "copy mode" yazıyordu. Büyük model ve PX4 olmadan da aynı şey oluyordu.
+- **Neden:** Sorun Gazebo'da değil, Linux pencerelerini Windows'ta gösteren WSLg'deydi. Linux ile Windows'un görüntüyü paylaştığı ortak bellek alanı açılamamıştı (`/mnt/wslg/weston.log`: `rdp_allocate_shared_memory ... Input/output error`, `/mnt/shared_memory` yok). WSLg bu durumda her kareyi tek tek kopyalayan yavaş yönteme geçiyor. Gazebo'nun render motoru bu sırada hatasız çalışıyordu.
+- **Çözüm:** `wsl --shutdown` yetmedi; bilgisayarı yeniden başlatmak çözdü.
+- **Ayrıca:** Aynı anda iki Gazebo açık kalırsa (kayıtta `Found additional publishers on /stats, /clock`), yeni pencere eski Gazebo'daki modelleri de gösterir. Başlatmadan önce `pgrep -af "gz sim"` ile kontrol edilmeli.
+- **Hocaya nasıl anlatırım:** "Pencere donmasının kodumuzla ilgisi olmadığını Gazebo ve WSLg kayıtlarından ayırt ettim; sorun Windows'un görüntü aktarımındaydı."

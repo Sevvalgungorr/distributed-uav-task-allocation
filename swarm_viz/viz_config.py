@@ -40,6 +40,7 @@ MARKER_TIMEOUT_MS = 5                     # /marker tek yönlü (yanıt yok); k�
 UAV_COLORS = {1: (0.30, 0.62, 1.00), 2: (1.00, 0.62, 0.26), 3: (0.30, 0.85, 0.45),
               4: (0.85, 0.40, 0.95), 5: (1.00, 0.85, 0.25)}
 # İHA üstündeki işaret: 0,5 m'lik x500 sabit kamerada birkaç piksel kalıyor (kullanıcı denemesi, 26 Kasım 2026)
+# LEGACY (30 Kasım 2026): küre+çubuk kaldırıldı, yerine büyütülmüş İHA modeli (UAV_VISUAL_SCALE). Kullanılmıyor.
 MARKER_SPHERE_DIAMETER_M = 1.8
 MARKER_HEIGHT_ABOVE_M = 1.5               # kürenin merkezi İHA'nın bu kadar üstünde
 MARKER_STEM_DIAMETER_M = 0.08             # kürenin altından yere inen ince çubuk (yükseklik algısı için)
@@ -48,3 +49,24 @@ TRAIL_SPACING_M = 0.5                     # iz noktası en az bu kadar ilerleyin
 TRAIL_WIDTH_M = 0.4
 TRAIL_CHUNK_POINTS = 200                  # bir işaretçideki en fazla nokta; dolunca yeni parça başlar
 TRAIL_MIN_ALT_M = 0.5                     # bu irtifanın altında (yerde) iz kaydedilmez
+
+# --- Büyütülmüş İHA görüntüsü (swarm_viz/uav_model.py) ---
+# Görselleştirme ayarı: YALNIZCA görüntü büyür; kütle, çarpışma ve eylemsizlik PX4'ün x500'üyle aynı.
+UAV_VISUAL_SCALE = 4.0
+
+# --- Zemindeki tarama izi dairesi ve yön oku (swarm_viz/footprint.py) ---
+# Daire ÇAPI veri setinden gelir (CoverageTasks README: "sweep-width of 3 meters"); görselleştirme ayarı DEĞİL.
+FOOTPRINT_DIAMETER_M = 3.0
+# Aşağıdakiler görselleştirme ayarı.
+# Varsayılan KAPALI (Deneme A kararı, 2 Aralık 2026: büyütülmüş İHA + iz yeterli). Kod duruyor;
+# komut satırında --footprint ile açılır.
+FOOTPRINT_ENABLED = False         # daire + ok açık/kapalı (komut satırında --footprint / --no-footprint)
+FOOTPRINT_RIM_WIDTH_M = 0.06      # ince kenar çizgisi
+FOOTPRINT_RIM_ALPHA = 0.85
+FOOTPRINT_FILL_ALPHA = 0.10       # çok düşük opaklık; 0 verilirse dolgu çizilmez
+FOOTPRINT_Z_M = 0.05              # zeminin hemen üstü: şeritlerin (0,01 m) ve sınırın (0,02 m) üstünde
+FOOTPRINT_SEGMENTS = 48
+ARROW_LENGTH_M = 0.6
+ARROW_WIDTH_M = 0.45
+ARROW_GAP_M = 0.15                # daire kenarı ile ok tabanı arasındaki boşluk
+ARROW_MIN_SPEED_MS = 0.3          # bundan yavaşken (havada asılı / dururken) ok gizlenir
