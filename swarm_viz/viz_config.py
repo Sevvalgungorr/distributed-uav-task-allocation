@@ -78,8 +78,10 @@ ROUTE_ENABLED = True              # komut satırında --route / --no-route
 # 2,5 m = PX4 varsayılan kalkış irtifası (get_takeoff_altitude ile okundu, CLAUDE.md Aşama 1);
 # fly_task bu irtifada uçar. PX4 kalkış irtifası değişirse burası da değişmeli.
 ROUTE_Z_M = 2.5
-ROUTE_ABOVE_TRAIL_M = 0.1         # izin biraz üstünde: iz üstüne gelince kesikler kaybolmasın, titreşmesin
-ROUTE_LIGHTEN = 0.5               # İHA rengini beyaza doğru açar (0 = aynı renk, 1 = beyaz): izden ayırt edilsin
+ROUTE_ABOVE_TRAIL_M = 0.1         # izin biraz üstünde: iz üstüne gelince kesikler titreşmesin
+# İHA rengini beyaza doğru açar (0 = aynı renk, 1 = beyaz). 0,5 iken iki rota da beyaz göründü ve
+# ayırt edilemedi (fake_mission --two denemesi, 3 Aralık 2026). İzden ayrımı kesik desen sağlıyor.
+ROUTE_LIGHTEN = 0.0
 ROUTE_DASH_M = 1.0
 ROUTE_GAP_M = 0.6
 ROUTE_WIDTH_M = 0.2

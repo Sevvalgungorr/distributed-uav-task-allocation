@@ -23,12 +23,14 @@ TASK_EVENTS = ("task_started", "task_finished")
 STATUS_EVENTS = ("takeoff", "landed")
 
 
-def build_assignment(assignment, source, scenario, reversed_flags=None, now=None):
+def build_assignment(assignment, source, scenario, reversed_flags=None, now=None, start=None):
     """`assignment` mesajını sözlük olarak oluşturur (ağa göndermeden).
 
     assignment: {iha_id: [görev_id, ...]} (uçuş sırasıyla)
     source: "manual" veya "cbba"
     reversed_flags: isteğe bağlı {iha_id: [bool, ...]}; her liste ilgili görev listesiyle aynı uzunlukta
+    start: isteğe bağlı {iha_id: (x, y)}; İHA'nın başlangıç noktası, veri seti metresi (A0.4.2).
+           Verilmezse alıcı alanın sol alt köşesini kullanır (fly_task ile aynı).
     """
     if source not in ASSIGNMENT_SOURCES:
         raise ValueError(f"Bilinmeyen atama kaynagi: {source!r} (izin verilenler: {ASSIGNMENT_SOURCES})")
@@ -46,6 +48,12 @@ def build_assignment(assignment, source, scenario, reversed_flags=None, now=None
             if len(flags) != len(assignment.get(uav, [])):
                 raise ValueError(f"IHA {uav}: reversed listesi gorev listesiyle ayni uzunlukta olmali")
         message["reversed"] = {str(uav): [bool(f) for f in flags] for uav, flags in reversed_flags.items()}
+
+    if start is not None:
+        for uav, point in start.items():
+            if len(point) != 2:
+                raise ValueError(f"IHA {uav}: start (x, y) olmali")
+        message["start"] = {str(uav): [float(point[0]), float(point[1])] for uav, point in start.items()}
 
     return message
 
@@ -86,8 +94,8 @@ class MissionEventSender:
         except OSError:
             pass  # Dinleyen yok ya da ağ hatası: görselleştirme isteğe bağlıdır.
 
-    def send_assignment(self, assignment, source, scenario, reversed_flags=None):
-        self._send(build_assignment(assignment, source, scenario, reversed_flags))
+    def send_assignment(self, assignment, source, scenario, reversed_flags=None, start=None):
+        self._send(build_assignment(assignment, source, scenario, reversed_flags, start=start))
 
     def send_event(self, uav, event, task=None):
         self._send(build_event(uav, event, task))

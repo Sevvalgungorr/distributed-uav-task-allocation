@@ -1,21 +1,27 @@
-"""TEST ARACI: Uçuş olmadan sahte görev ataması ve görev olayları gönderir (A0.4.1 denemesi).
+"""TEST ARACI: Uçuş olmadan sahte görev ataması ve görev olayları gönderir (A0.4.1, A0.4.2 denemesi).
 
-fly_task.py'nin gönderdiği mesajların aynısını (swarm_sim/mission_events.py) PX4 ve İHA
-olmadan gönderir. Böylece live_markers'ın rota ve şerit çizimi Gazebo'da hızlıca denenir.
-İHA'ya komut göndermez; deney verisi üretmez. Bekleme süresi test ayarıdır.
+fly_task.py / fly_multi.py'nin gönderdiği mesajların aynısını (swarm_sim/mission_events.py) PX4 ve
+İHA olmadan gönderir. Böylece live_markers'ın rota ve şerit çizimi Gazebo'da hızlıca denenir.
+İHA'ya komut göndermez; deney verisi üretmez. Bekleme süreleri test ayarıdır.
 
 Kullanım (Gazebo ve live_markers açıkken):
-  python -m swarm_viz.fake_mission                         # AC10_0000, görev 1 2 3 4, İHA 1
+  python -m swarm_viz.fake_mission                         # tek İHA: AC10_0000, görev 1 2 3 4, İHA 1
   python -m swarm_viz.fake_mission --tasks 5 6 --uav 2 --step 2
+  python -m swarm_viz.fake_mission --two                   # iki İHA: fly_multi.DEFAULT_ASSIGNMENT
 """
 
 import argparse
+import heapq
+import math
 import time
 
+from swarm_core.dataset import load_tasks
 from swarm_sim.mission_events import MissionEventSender
 
 DEFAULT_SCENARIO = "scenarios/AC10_0000.json"
-STEP_S = 3.0   # Test ayarı: olaylar arası bekleme (s); gerçek uçuş süresini temsil etmez
+STEP_S = 3.0          # Test ayarı: tek İHA'da olaylar arası bekleme (s); gerçek uçuş süresini temsil etmez
+FAKE_SPEED_MS = 10.0  # Test ayarı (--two): şerit süresi = uzunluk / bu hız; gerçek hız (3 m/s) değil, hızlandırılmış
+FAKE_TRANSIT_S = 1.5  # Test ayarı (--two): iki şerit arası bekleme
 
 
 def run(scenario, tasks, uav, step, sender=None, sleep=time.sleep):
@@ -35,14 +41,53 @@ def run(scenario, tasks, uav, step, sender=None, sleep=time.sleep):
     print("Bitti. (Cizimler live_markers kapatilinca silinir.)")
 
 
+def schedule_two(scenario, assignment, speed=FAKE_SPEED_MS, transit=FAKE_TRANSIT_S):
+    """İki (ya da daha çok) İHA'nın olaylarını zamana göre iç içe sıralar: [(t, uav, olay, görev), ...]."""
+    lanes = {t.task_id: t.waypoints for t in load_tasks(scenario)}
+    out = []
+    for uav, tasks in assignment.items():
+        t = transit
+        for task in tasks:
+            out.append((t, uav, "task_started", task))
+            t += math.dist(*lanes[task]) / speed
+            out.append((t, uav, "task_finished", task))
+            t += transit
+    heapq.heapify(out)
+    return [heapq.heappop(out) for _ in range(len(out))]
+
+
+def run_two(scenario, assignment, starts, sender=None, sleep=time.sleep):
+    sender = sender or MissionEventSender()
+    print(f"Atama gonderiliyor (tek mesaj): {assignment}, baslangiclar {starts} ({scenario})")
+    sender.send_assignment(assignment, "manual", scenario, start=starts)
+    sleep(STEP_S)
+    for uav in assignment:
+        sender.send_event(uav, "takeoff")
+    now = 0.0
+    for t, uav, event, task in schedule_two(scenario, assignment):
+        sleep(t - now)
+        now = t
+        print(f"  {t:5.1f} s  IHA {uav}: {event} {task}")
+        sender.send_event(uav, event, task)
+    for uav in assignment:
+        sender.send_event(uav, "landed")
+    print("Bitti. (Cizimler live_markers kapatilinca silinir.)")
+
+
 def cli():
     p = argparse.ArgumentParser(description="TEST ARACI: sahte gorev atamasi ve olaylari gonderir.")
     p.add_argument("--scenario", default=DEFAULT_SCENARIO)
     p.add_argument("--tasks", type=int, nargs="+", default=[1, 2, 3, 4])
     p.add_argument("--uav", type=int, default=1, help="Sistem ID (renk: 1 mavi, 2 turuncu)")
     p.add_argument("--step", type=float, default=STEP_S, help="olaylar arasi bekleme, s (test ayari)")
+    p.add_argument("--two", action="store_true", help="iki IHA: fly_multi.DEFAULT_ASSIGNMENT ve baslangiclari")
     a = p.parse_args()
-    run(a.scenario, a.tasks, a.uav, a.step)
+    if a.two:
+        from swarm_sim.fly_multi import DEFAULT_ASSIGNMENT, start_points
+        starts = dict(zip(DEFAULT_ASSIGNMENT, start_points(a.scenario, len(DEFAULT_ASSIGNMENT))))
+        run_two(a.scenario, DEFAULT_ASSIGNMENT, starts)
+    else:
+        run(a.scenario, a.tasks, a.uav, a.step)
 
 
 if __name__ == "__main__":

@@ -384,13 +384,13 @@ Mevcut yöntem (`make px4_sitl gz_x500` ve `default` dünya) hiç değişmeden �
 | Biten şerit | Aynı yerde yeşil şerit (aktif şeridin yerine geçer) | z = 0,03 m | `task_finished` → yeşile döner |
 
 - **Kesik çizgi neden dikdörtgenlerle:** Gazebo'da kesik çizgi türü yok ve çizgiler 1 piksel çiziliyor (3.2). İz ile aynı yöntem kullanılır (`trail.ribbon`).
-- **Rota neden iz yüksekliğinde (kullanıcı kararı, 2 Aralık 2026):** Sabit kamera 45° eğik bakıyor. Rota zeminde, iz 2,5 m'de olsaydı ikisi ekranda kaymış görünür ve "İHA rotadan sapıyor" sanılırdı. Rota bu yüzden PX4'ün varsayılan kalkış irtifasında (2,5 m, `get_takeoff_altitude()` ile okundu, CLAUDE.md Aşama 1; `fly_task` bu irtifada uçuyor) çizilir. İzin 0,1 m üstünde ve izden daha açık renkte çizilir; böylece iz üstüne gelince kesikler kaybolmaz ve titreşme (z-fighting) olmaz. Aktif/biten şerit vurgusu zeminde, gri şeridin üstünde kalır. Yükseklik `ROUTE_Z_M` ayarıyla değiştirilebilir.
+- **Rota neden iz yüksekliğinde (kullanıcı kararı, 2 Aralık 2026):** Sabit kamera 45° eğik bakıyor. Rota zeminde, iz 2,5 m'de olsaydı ikisi ekranda kaymış görünür ve "İHA rotadan sapıyor" sanılırdı. Rota bu yüzden PX4'ün varsayılan kalkış irtifasında (2,5 m, `get_takeoff_altitude()` ile okundu, CLAUDE.md Aşama 1; `fly_task` bu irtifada uçuyor) çizilir. İzin 0,1 m üstünde çizilir; böylece iz ile üst üste gelince titreşme (z-fighting) olmaz. Rota İHA'nın kendi renginde; izden ayrımı kesik desen sağlar (3 Aralık 2026: açık ton iki İHA'da beyaz görünüyordu). Aktif/biten şerit vurgusu zeminde, gri şeridin üstünde kalır. Yükseklik `ROUTE_Z_M` ayarıyla değiştirilebilir.
 - **Gri şerit neden boyanmıyor:** Gri şeritler dünya dosyasında (SDF). Çalışırken renkleri değiştirilemiyor (A0.4 tablosu). Bu yüzden üstüne işaretçi çizilir.
 - **Sıfır uzunlukta şerit** (veri setinde var): `make_world.py` gibi küçük kare olarak çizilir.
 - **Kesik çizgi bittiğinde silinmez:** Plan baştan sona görünür kalır, iz onun üstünden geçer. Böylece "plan ile gerçekleşen" yan yana görünür.
 
 **Yeni görselleştirme ayarları** (`viz_config.py`; kaynağı yok, deney parametresi değil):
-`ROUTE_DASH_M = 1.0`, `ROUTE_GAP_M = 0.6`, `ROUTE_WIDTH_M = 0.2`, `ROUTE_Z_M = 2.5`, `ROUTE_ABOVE_TRAIL_M = 0.1`, `ROUTE_LIGHTEN = 0.5` (İHA rengini beyaza doğru açar), `LANE_ACTIVE_WIDTH_M = 0.5`, `LANE_DONE_WIDTH_M = 0.35`, `LANE_Z_M = 0.03`, `LANE_DONE_COLOR = (0.20, 0.80, 0.25)`, `ROUTE_ENABLED = True` (`--no-route` ile kapanır).
+`ROUTE_DASH_M = 1.0`, `ROUTE_GAP_M = 0.6`, `ROUTE_WIDTH_M = 0.2`, `ROUTE_Z_M = 2.5`, `ROUTE_ABOVE_TRAIL_M = 0.1`, `ROUTE_LIGHTEN` (İHA rengini beyaza doğru açar; önce 0,5 idi, 3 Aralık 2026'da 0 yapıldı: iki rota da beyaz görünüyordu), `LANE_ACTIVE_WIDTH_M = 0.5`, `LANE_DONE_WIDTH_M = 0.35`, `LANE_Z_M = 0.03`, `LANE_DONE_COLOR = (0.20, 0.80, 0.25)`, `ROUTE_ENABLED = True` (`--no-route` ile kapanır).
 
 **Dosyalar:**
 - **Yeni:** `swarm_viz/route.py` (saf geometri, Gazebo'ya bağımlı değil):
@@ -417,6 +417,64 @@ Mevcut yöntem (`make px4_sitl gz_x500` ve `default` dünya) hiç değişmeden �
 3. **Uçuşlu deneme:** CLAUDE.md §15'teki tam sıra, `fly_task ... --tasks 1 2 3 4`. Beklenen: iz kesik rotanın üstünden geçer (yükseklik farkı dışında); her şerit taranırken renkli, bitince yeşil olur. Video çekilir.
 
 **Süre:** ≈ 1 gün.
+
+---
+
+#### A0.4.2 — İki İHA, elle atama, eşzamanlı görev uçuşu · **Tamamlandı (3 Aralık 2026): uçuşsuz ve gerçek uçuş denemesi başarılı**
+
+**Amaç:** İki İHA'nın kendilerine elle verilen görevleri aynı anda uçması ve Gazebo'da her birinin kendi renginde izlenmesi. Atama tek bir mesajla, `source: "manual"` olarak gönderilir. CBBA geldiğinde aynı mesaj `source: "cbba"` ile gelecek, yani uçuş ve çizim kodu aynı kalacak. Bu adım CBBA değildir: görevleri algoritma değil, biz seçiyoruz.
+
+**Atama:**
+
+| İHA | Sistem ID | Gazebo modeli / başlangıç | Görevler (sırayla) | Rota uzunluğu (plan) |
+|---|---|---|---|---|
+| İHA-1 | 1 | `x500_vis_0`, (0, 0) | 1, 2, 3, 4 (Deneme A ile aynı) | 215,8 m |
+| İHA-2 | 2 | `x500_vis_1`, (0, 3) | 25, 44, 43, 41 | 310,9 m |
+
+**İHA-2'nin görevleri neden kuzeybatıdan seçildi, neden güneyden değil (2 Aralık 2026 hesabı):**
+- Görev 1–4, alanın ortasının doğusunda (y ≈ 46–53, x ≈ 52–90). İHA-1 kalkış köşesinden oraya yaklaşık 41°'lik bir çaprazla gidiyor.
+- **Güney seçeneği** (görev 83, 82, 81, 80; y = 1,5–10,5, her biri 100 m) bu çaprazı kesiyor. Basit hız rampası modeliyle (v_max = 3 m/s, a_max = 1 m/s², her köşede durarak) iki İHA aynı anda yola çıkınca 2,8. saniyede aralarındaki mesafe **1,04 m**'ye düşüyor. İki İHA aynı irtifada (2,5 m) uçuyor ve Gazebo'da çarpışma kutuları var. Kodda çarpışmadan kaçınma yok. Bu yüzden güney seçeneği güvenli değil.
+- **Kuzeybatı seçeneği** (25, 44, 43, 41): İHA-2 (0, 3)'ten dümdüz kuzeye gidiyor. İHA-1'in çaprazından ayrılıyor, ona yaklaşmıyor.
+  - İki rota kesişmiyor. Başlangıç noktaları dışında aralarındaki en kısa mesafe **29,7 m**.
+  - Aynı modelle zamana göre en küçük mesafe 3,0 m; bu, iki İHA'nın yerde birbirinden ayrı durduğu andaki başlangıç mesafesi. 5. saniyeden sonra mesafe hiç **10,3 m**'nin altına düşmüyor.
+  - Görevler birbirine komşu şeritler (y = 82,5 / 85,5 / 88,5 / 91,5). Yön sırası İHA-1'deki gibi zikzak: 25 doğuya, 44 batıya, 43 doğuya, 41 batıya. Görev 25'ten 44'e geçerken İHA, engel 4'ün köşesinden dolaşıyor. Böylece K13'teki engelden kaçınma iki İHA'da da görünüyor.
+  - İki İHA'nın tahmini süreleri birbirine yakın (köşe duruşları hariç ~102 s ve ~129 s), yani bir İHA diğerini uzun süre beklemiyor.
+- Bu seçim bir test ayarıdır: amaç iki İHA'nın güvenle aynı anda uçtuğunu göstermek. Deney parametresi değil (kural 2). Bu hesap, kesişmeme ve en az mesafe koşuluyla birlikte bir teste yazılır.
+
+**Renkler** (A0.4.1'deki kod zaten İHA'ya göre çiziyor; değişiklik yok):
+- Kesik rota İHA'nın kendi renginde: İHA-1 mavi, İHA-2 turuncu. (Önce açık tondaydı; ikisi de beyaz göründüğü için 3 Aralık 2026'da `ROUTE_LIGHTEN = 0` yapıldı.)
+- İz ve aktif şerit İHA renginde.
+- Biten şerit iki İHA için de yeşil.
+
+**Arayüz değişikliği (A0.0.5, geriye uyumlu):** Atama mesajına isteğe bağlı bir `start` alanı eklenir: `{"1": [0, 0], "2": [0, 3]}`. Bu, her İHA'nın başlangıç noktası (veri seti metresi). Alan yoksa eskisi gibi alanın sol alt köşesi kullanılır, yani `fly_task.py` aynen çalışır. Neden gerekli: İHA-2 (0, 3)'ten kalkıyor. `start` olmadan rotası (0, 0)'dan çizilirdi ve ilk ayak 3 m kaymış görünürdü. CBBA'da da her İHA'nın başlangıcı farklı olacağı için bu alan zaten gerekecek.
+
+**Başlangıç noktaları:** `uav_model.py --count 2` modelleri (0, 0) ve (0, 3)'e koyar. 3 m, `multi_takeoff_land.py`'deki test ayarı (Gazebo'da iki model aynı noktada duramaz; Grøntved vd. ortak başlangıç kullanır). Uçuş programı kalkıştan önce her İHA'nın GPS'ten ölçülen konumunu beklenen noktayla karşılaştırır. Fark 1 m'den büyükse uyarı yazar, uçuşu durdurmaz. 1 m bir test ayarı.
+
+**Dosyalar:**
+- **Yeni `swarm_sim/fly_multi.py`:** İki İHA'lı görev uçuşu.
+  - Bağlantı, aşamalar ve hata yönetimi `multi_takeoff_land.py`'den alınır (`UavLink`, `connect`, `run_phase`). Bir İHA'da hata olursa iki İHA için de güvenli durdurma çalışır.
+  - Aşamalar: bağlantı → sağlık → arm → kalkış (ikisi birlikte) → **görevler (iki İHA aynı anda, birbirini beklemeden)** → iniş (ikisi birlikte; önce biten havada bekler).
+  - Kullanım: `python -m swarm_sim.fly_multi ~/suruiha/scenarios/AC10_0000.json --uav1 1 2 3 4 --uav2 25 44 43 41`
+- **`swarm_sim/fly_task.py` (davranışı değişmeden):** Görev döngüsü bir fonksiyona çıkarılır: `fly_mission(...)`. `fly_task` ve `fly_multi` aynı fonksiyonu kullanır; aynı uçuş kodunun iki kopyası olmaz. `fly_to`'ya çıktı önekini (`[IHA1]`) veren isteğe bağlı bir parametre eklenir. Tek İHA uçuşu (Deneme A) değişiklikten sonra bir kez yeniden denenir.
+- **`swarm_sim/mission_events.py`:** `build_assignment(..., start=None)`.
+- **`swarm_viz/route.py`:** Mesajda `start` varsa onu kullanır. `live_markers.py` değişmez.
+- **`swarm_viz/fake_mission.py`:** `--two` seçeneği eklenir: yukarıdaki atama ve başlangıçlar tek mesajda gönderilir, iki İHA'nın olayları farklı hızlarda iç içe gelir (İHA-2'nin şeritleri daha uzun).
+- **Testler:**
+  - `start` alanı: mesaj oluşturma ve rota başlangıcı.
+  - İki İHA'nın rotası iki ayrı işaretçi ve iki ayrı renk.
+  - Seçilen atamada rotalar kesişmiyor; başlangıçtan 5 m ötede en az 10 m aralık var.
+  - `fly_mission` çıkarıldıktan sonra `fly_task`'ın gönderdiği olay sırası aynı.
+
+**SINIRLILIK — çarpışmadan kaçınma yok (kullanıcı onayı, 3 Aralık 2026):** İki İHA aynı irtifada (2,5 m) uçar ve kodda İHA'lar arası çarpışmadan kaçınma yoktur. Güvenlik yalnızca görev seçimine dayanır: seçilen atamada rotalar kesişmemeli ve yukarıdaki mesafe koşulları sağlanmalı (`tests/test_fly_multi.py`). Başka bir elle atama ya da ileride CBBA ataması bu koşulu kendiliğinden sağlamaz. Grøntved vd. (2023) de İHA'lar arası çarpışmayı modellemiyor. Bu, tezde sınırlılık olarak yazılacak.
+
+**Bilinen sınırlar ve riskler:**
+- Büyük modelle iki İHA (`x500_vis_1` + `px4 -i 1`) 3 Aralık 2026'da çalıştı.
+- Çarpışmadan kaçınma yok. Güvenlik yalnızca görev seçimine ve yukarıdaki hesaba dayanıyor. Gerçek uçuş köşelerde durduğu için modelden yavaş; yine de rotalar kesişmediği için zaman farkı mesafeyi azaltmaz.
+- İki PX4 ve iki büyük model RTF'yi düşürebilir. Uçuş sırasında Gazebo'daki RTF değeri not edilir.
+
+**Deneme yöntemi:** Önce `pytest`. Sonra uçuşsuz deneme (`fake_mission --two`). Sonra gerçek uçuş (CLAUDE.md §15'e iki İHA'lı sıra eklenecek).
+
+**Süre:** ≈ 1–1,5 gün.
 
 ---
 

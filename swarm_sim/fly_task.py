@@ -110,8 +110,10 @@ async def print_position(telemetry, frame, label):
     return speed
 
 
-async def fly_to(offboard, telemetry, frame, target_ne, down_m, yaw_deg):
+async def fly_to(offboard, telemetry, frame, target_ne, down_m, yaw_deg, tag=""):
     """İHA'yı target_ne noktasına götürür ve orada tam olarak durdurur.
+
+    tag: çoklu İHA çıktısında satır öneki, örn. "[IHA1] " (tek İHA'da boş, çıktı aynı).
 
     Yatay hız komutu, makaledeki hız rampası modeline göre sınırlanır:
     - hızlanma en fazla A_MAX (m/s²),
@@ -132,12 +134,12 @@ async def fly_to(offboard, telemetry, frame, target_ne, down_m, yaw_deg):
         max_speed = max(max_speed, speed)
 
         if tick % SETPOINT_RATE_HZ == 0:
-            await print_position(telemetry, frame, f"{tick * dt:4.1f} s")
+            await print_position(telemetry, frame, f"{tag}{tick * dt:4.1f} s")
 
         if dist < ARRIVAL_TOLERANCE_M and speed < STOP_SPEED_M_S:
             await offboard.set_velocity_ned(VelocityNedYaw(0.0, 0.0, 0.0, yaw_deg))
-            await print_position(telemetry, frame, "varis")
-            print(f"  Hedefte durdu. Olculen en yuksek yatay hiz: {max_speed:.2f} m/s")
+            await print_position(telemetry, frame, f"{tag}varis")
+            print(f"  {tag}Hedefte durdu. Olculen en yuksek yatay hiz: {max_speed:.2f} m/s")
             return
 
         if dist < CAPTURE_RADIUS_M:
@@ -151,6 +153,42 @@ async def fly_to(offboard, telemetry, frame, target_ne, down_m, yaw_deg):
 
         tick += 1
         await asyncio.sleep(dt)
+
+
+async def fly_mission(offboard, telemetry, frame, env, start, tasks, down_m, yaw_deg, events, system_id,
+                      tag="", step_no="5"):
+    """Görevleri sırayla uçar (offboard açıkken): her görev için engelden kaçınan geçiş + tarama çizgisi.
+
+    fly_task (tek İHA) ve fly_multi (iki İHA) aynı döngüyü kullanır (docs/cbba_plan.md A0.4.2).
+    start: kalkış noktası (veri seti); sonra her şeridin bitiş noktasından devam edilir.
+    tag: çoklu İHA çıktısında satır öneki; tek İHA'da boş (çıktı değişmez).
+    Son konumu (son şeridin bitişi) döndürür.
+    """
+    here = tuple(start)
+    for n, task in enumerate(tasks, start=1):
+        (sx, sy), (ex, ey) = task.waypoints
+        prefix = f"{step_no}.{n} Gorev {task.task_id} ({n}/{len(tasks)})"
+        via, length = transit_waypoints(env, here, (sx, sy))
+        print(
+            f"\n  {tag}{prefix}: gecis yolu {len(via)} ayak, {length:.2f} m "
+            f"(duz cizgi {math.dist(here, (sx, sy)):.2f} m)"
+        )
+        for k, (wx, wy) in enumerate(via, start=1):
+            await run_step(
+                f"{prefix}: gecis {k}/{len(via)} -> ({wx:.2f}, {wy:.2f})",
+                fly_to(offboard, telemetry, frame, frame.to_ned(wx, wy), down_m, yaw_deg, tag),
+                tag,
+            )
+        events.send_event(system_id, "task_started", task.task_id)
+        await run_step(
+            f"{prefix}: tarama cizgisi -> ({ex:.2f}, {ey:.2f})",
+            fly_to(offboard, telemetry, frame, frame.to_ned(ex, ey), down_m, yaw_deg, tag),
+            tag,
+        )
+        events.send_event(system_id, "task_finished", task.task_id)
+        print(f"  {tag}Gorev {task.task_id} tamamlandi.")
+        here = (ex, ey)
+    return here
 
 
 def parse_args():
@@ -240,28 +278,9 @@ async def main(scenario_path, task_ids):
             await run_step("4. Offboard baslat", offboard.start())
             print("  Offboard modu aktif.")
 
-            here = (min_x, min_y)  # kalkış noktası (veri seti); sonra her şeridin bitiş noktası
-            for n, task in enumerate(selected, start=1):
-                (sx, sy), (ex, ey) = task.waypoints
-                prefix = f"5.{n} Gorev {task.task_id} ({n}/{len(selected)})"
-                via, length = transit_waypoints(env, here, (sx, sy))
-                print(
-                    f"\n  {prefix}: gecis yolu {len(via)} ayak, {length:.2f} m "
-                    f"(duz cizgi {math.dist(here, (sx, sy)):.2f} m)"
-                )
-                for k, (wx, wy) in enumerate(via, start=1):
-                    await run_step(
-                        f"{prefix}: gecis {k}/{len(via)} -> ({wx:.2f}, {wy:.2f})",
-                        fly_to(offboard, telemetry, frame, frame.to_ned(wx, wy), down_m, yaw_deg),
-                    )
-                events.send_event(system_id, "task_started", task.task_id)
-                await run_step(
-                    f"{prefix}: tarama cizgisi -> ({ex:.2f}, {ey:.2f})",
-                    fly_to(offboard, telemetry, frame, frame.to_ned(ex, ey), down_m, yaw_deg),
-                )
-                events.send_event(system_id, "task_finished", task.task_id)
-                print(f"  Gorev {task.task_id} tamamlandi.")
-                here = (ex, ey)
+            # kalkış noktası (veri seti) = alanın sol alt köşesi
+            await fly_mission(offboard, telemetry, frame, env, (min_x, min_y), selected,
+                              down_m, yaw_deg, events, system_id)
 
             await run_step("6a. Offboard durdur", offboard.stop())
             await run_step("6b. Inis komutu", action.land())

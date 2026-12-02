@@ -274,7 +274,7 @@ Hocanın "görevlerin akademik dayanağı" sorusu için görevleri CoverageTasks
 - **WSLg penceresi donarsa** (başlıkta "copy mode", `/mnt/shared_memory` yok, `/mnt/wslg/weston.log`'da `rdp_allocate_shared_memory ... Input/output error`): çözüm **bilgisayarı yeniden başlatmak**. `wsl --shutdown` yetmedi.
 - `pxh>` terminali Bash değildir; her adım ayrı bir Bash terminalinde çalıştırılır.
 
-### Büyük İHA ile tam başlatma sırası (tek İHA, Deneme A)
+### Büyük İHA ile tam başlatma sırası (tek İHA, Deneme A; 3 Aralık 2026'da ortak fonksiyonla yeniden doğrulandı)
 Her terminal ayrı. Bir adım hazır olmadan sonrakine geçilmez.
 
 ```bash
@@ -303,4 +303,30 @@ python -m swarm_sim.fly_task ~/suruiha/scenarios/AC10_0000.json --tasks 1 2 3 4
 
 - Dünya dosyası yoksa ya da senaryo değiştiyse: `python -m swarm_viz.make_world ~/suruiha/scenarios/AC10_0000.json`.
 - Büyük İHA istenmezse Terminal 1 atlanır; Terminal 2'de `PX4_GZ_MODEL_NAME=x500_vis_0` yerine `PX4_SIM_MODEL=gz_x500` yazılır.
-- 2 İHA için: `--count 2` (x500_vis_1 -> (0,3)), ikinci PX4 `PX4_GZ_MODEL_NAME=x500_vis_1 ... px4 -i 1`. Büyük modelle 2 İHA henüz denenmedi.
+### İki İHA, elle atama (A0.4.2) — 3 Aralık 2026'da bu sırayla başarıyla uçuldu
+Terminal 0 aynı. Sonra:
+
+```bash
+# Terminal 1 — iki büyük model: x500_vis_0 -> (0,0), x500_vis_1 -> (0,3)
+cd ~/suruiha && source .venv/bin/activate
+python -m swarm_viz.uav_model --count 2
+
+# Terminal 2 — PX4, İHA-1 (.venv KAPALI)
+cd ~/PX4-Autopilot
+PX4_SYS_AUTOSTART=4001 PX4_GZ_MODEL_NAME=x500_vis_0 PX4_GZ_NO_FOLLOW=1 ./build/px4_sitl_default/bin/px4 -i 0
+
+# Terminal 3 — PX4, İHA-2 (.venv KAPALI)
+cd ~/PX4-Autopilot
+PX4_SYS_AUTOSTART=4001 PX4_GZ_MODEL_NAME=x500_vis_1 PX4_GZ_NO_FOLLOW=1 ./build/px4_sitl_default/bin/px4 -i 1
+
+# Terminal 4 — canlı çizim (uçuştan ÖNCE)
+cd ~/suruiha && source .venv/bin/activate
+python -m swarm_viz.live_markers
+
+# Terminal 5 — iki İHA'lı uçuş (iki PX4'te de "Ready for takeoff" görüldükten sonra)
+cd ~/suruiha && source .venv/bin/activate
+python -m swarm_sim.fly_multi ~/suruiha/scenarios/AC10_0000.json --uav1 1 2 3 4 --uav2 25 44 43 41
+```
+
+- Uçuşsuz deneme: Terminal 0 + 4, sonra `python -m swarm_viz.fake_mission --two`.
+- **SINIRLILIK: Çarpışmadan kaçınma yok.** İki İHA aynı irtifada uçar; güvenlik yalnızca görev seçimine dayanır. Yeni bir elle atama yapılmadan önce rotaların kesişmediği ve birbirinden uzak kaldığı kontrol edilmeli (`tests/test_fly_multi.py`'deki hesap). Güney şeritleri (83–80) bu yüzden reddedildi: İHA-1'in çaprazını kesiyor, mesafe ~1 m'ye iniyor. CBBA ataması da bu koşulu kendiliğinden sağlamaz; tezde sınırlılık olarak yazılacak.

@@ -14,7 +14,7 @@ Veri:
 - Geçilen iz: zemine paralel ince şerit, İHA irtifasında; TRAIL_SPACING_M'de bir nokta
 - (FOOTPRINT_ENABLED, varsayılan kapalı) İHA'nın altında zeminde 3 m çaplı tarama izi dairesi: ince kenar + çok
   saydam dolgu; dairenin dışında gidiş yönünü gösteren küçük ok (yavaşken gizlenir)
-- (ROUTE_ENABLED) Planlanan rota: iz yüksekliğinde, izden açık renkte kesik şerit (swarm_viz/route.py)
+- (ROUTE_ENABLED) Planlanan rota: iz yüksekliğinde, İHA renginde kesik şerit (ton: ROUTE_LIGHTEN) (swarm_viz/route.py)
 - Aktif şerit (İHA renginde) ve biten şerit (yeşil): zeminde, gri şeridin üstünde
 İHA'nın kendisi büyütülmüş model olarak görünür (swarm_viz/uav_model.py).
 LEGACY (30 Kasım 2026): İHA üstündeki küre + çubuk artık çizilmiyor (uav_markers, kullanılmıyor).

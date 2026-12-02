@@ -141,7 +141,40 @@ Yeni özellikler eklendikçe bu dosyanın sonuna yazılır.
 ### 3.7 Planlanan rota, aktif şerit, biten şerit (`swarm_viz/route.py`) (2 Aralık 2026)
 - **Ne yapıyor:** Uçuş başlarken İHA'nın uçacağı bütün rotayı kesik çizgiyle çiziyor: kalkış köşesinden başlıyor, engellerin köşelerinden dönüyor ve görev şeritlerinden geçiyor. İHA bir şeride başlayınca o şerit İHA'nın renginde vurgulanıyor, şerit bitince yeşile dönüyor.
 - **Neden:** Hoca İHA'nın nereye gideceğini ve hangi görevi bitirdiğini görmek istiyor. Kesik rota "plan", iz ise "gerçekleşen" uçuş. İkisi üst üste göründüğü için İHA'nın plana uyduğu ekranda görülüyor.
-- **Neden iz yüksekliğinde:** Kamera eğik baktığı için zemindeki bir çizgi ile 2,5 m'deki iz ekranda kaymış görünürdü ve "İHA rotadan sapıyor" sanılırdı. Rota bu yüzden uçuş irtifasında (2,5 m, PX4'ün varsayılan kalkış irtifası) çiziliyor. İzin 0,1 m üstünde ve daha açık renkte; böylece iz üstüne gelince kesikler kaybolmuyor.
+- **Neden iz yüksekliğinde:** Kamera eğik baktığı için zemindeki bir çizgi ile 2,5 m'deki iz ekranda kaymış görünürdü ve "İHA rotadan sapıyor" sanılırdı. Rota bu yüzden uçuş irtifasında (2,5 m, PX4'ün varsayılan kalkış irtifası) çiziliyor. İzin 0,1 m üstünde ve İHA'nın kendi renginde; izden kesik deseniyle ayrılıyor. (İlk sürümde rota açık tondaydı; iki İHA'lı denemede ikisi de beyaz göründüğü için 3 Aralık 2026'da kendi rengine alındı.)
 - **Veri nereden:** Hiçbir şey uydurulmuyor. Görev sırası, uçuş programının gönderdiği atama mesajından geliyor (A0.0.5 arayüzü, `source: "manual"`). Şerit uçları ve engeller senaryo dosyasından okunuyor. Geçiş yolu, uçuş programının kullandığı fonksiyonla (`fly_task.transit_waypoints`) aynen hesaplanıyor; bunu bir test kontrol ediyor. CBBA geldiğinde aynı mesaj `source: "cbba"` ile gelecek ve çizim kodu değişmeyecek.
 - **Deneme (2 Aralık 2026):** Önce uçuşsuz denendi: `swarm_viz/fake_mission.py` test aracı sahte atama ve olay gönderdi. Sonra AC10_0000, görev 1–4 ile gerçek uçuş yapıldı ve video kaydı alındı. Rota uçuş başında çizildi, iz rotanın üstünden geçti, şeritler sırayla aktif olup yeşile döndü. Engelin içinden geçen çizgi yok.
 - **Hocaya nasıl anlatırım:** "Kesik çizgi algoritmanın verdiği planı, renkli iz İHA'nın gerçekten uçtuğu yolu gösteriyor. İkisi üst üste. Şu an atamayı elle veriyorum; CBBA eklendiğinde aynı ekran CBBA'nın kararını gösterecek."
+
+---
+
+## Adım 4 — İki İHA, elle atama (A0.4.2) (3 Aralık 2026)
+
+### 4.1 İki İHA'lı görev uçuşu (`swarm_sim/fly_multi.py`)
+- **Ne yapıyor:** İki İHA'yı birlikte kaldırıyor. Sonra her biri kendi görevlerini aynı anda, birbirini beklemeden uçuyor. İşi biten İHA havada bekliyor, en sonda ikisi birlikte iniyor. İHA-1 görev 1, 2, 3, 4'ü; İHA-2 görev 25, 44, 43, 41'i uçuyor. Bir İHA'da hata olursa ikisi de güvenli şekilde durduruluyor.
+- **Neden:** Bu, CBBA'dan önceki son altyapı adımı. Atamayı şimdilik biz veriyoruz (`source: "manual"`). CBBA geldiğinde aynı mesaj `"cbba"` ile gelecek ve uçuş ile çizim kodu değişmeyecek.
+- **Aynı uçuş kodu:** Görevleri uçan döngü `fly_task.py`'den ortak bir fonksiyona (`fly_mission`) taşındı. Tek İHA ve iki İHA aynı kodu kullanıyor. Tek İHA'nın davranışı değişmedi; bunu bir test kontrol ediyor, ayrıca tek İHA uçuşu bir kez yeniden denenecek.
+- **Başlangıç noktası mesajda:** Atama mesajına her İHA'nın kalkış noktası eklendi (`start`). İHA-2 (0, 3)'ten kalktığı için rotası da oradan çiziliyor. Uçuş programı kalkıştan önce GPS konumunu bu noktayla karşılaştırıyor.
+
+### 4.2 İHA-2'nin görevleri neden kuzeybatıdan seçildi
+- **Sorun:** Kodda İHA'lar arası çarpışmadan kaçınma yok ve iki İHA aynı irtifada uçuyor. Bu yüzden görevleri, rotalar birbirine yaklaşmayacak şekilde seçmek gerekiyordu.
+- **Güney reddedildi:** Görev 83, 82, 81, 80 İHA-1'in kalkış köşesinden görev 1'e giden çaprazını kesiyor. Makaledeki hız modeliyle (3 m/s, 1 m/s², köşelerde duruş) iki İHA aynı anda yola çıkınca 2,8. saniyede aralarındaki mesafe **1,04 m**'ye iniyor.
+- **Kuzeybatı seçildi:** Görev 25, 44, 43, 41. İHA-2 dümdüz kuzeye, İHA-1 kuzeydoğuya gidiyor ve rotalar birbirinden uzaklaşıyor.
+  - Rotalar hiç kesişmiyor.
+  - Başlangıç noktaları dışında aralarındaki en kısa mesafe **29,7 m**.
+  - Kalkıştan 5 saniye sonra İHA'lar arası mesafe hiç **10,3 m**'nin altına düşmüyor.
+  - Şeritler yan yana ve zikzak sırada uçuluyor. Görev 25'ten 44'e geçerken İHA-2 engel 4'ün köşesinden dolaşıyor.
+- **Veri nereden:** Şeritler ve engeller veri setinden, hız modeli Grøntved vd. (2023)'ten. Hesap `tests/test_fly_multi.py` içinde; güney seçeneğinin neden reddedildiği de orada test ediliyor. Eşikler (10 m, 25 m) test ayarı.
+- **Sınırlılık:** Güvenlik yalnızca görev seçimine dayanıyor. CBBA ya da başka bir elle atama bu koşulu kendiliğinden sağlamaz. Bu, tezde sınırlılık olarak yazılacak.
+- **Hocaya nasıl anlatırım:** "İHA'larda çarpışmadan kaçınma yok, bu yüzden görevleri rastgele seçmedim. Önce güneyi düşündüm, ama hesap iki İHA'nın 1 metreye kadar yaklaştığını gösterdi. Kuzeybatıdaki görevlerde rotalar kesişmiyor ve en az 10 metre aralık kalıyor. Bu hesap otomatik bir testte duruyor."
+
+### 4.3 Uçuşsuz deneme aracı: `fake_mission --two`
+- **Ne yapıyor:** İki İHA'nın atamasını tek mesajda (başlangıç noktalarıyla) gönderiyor, sonra iki İHA'nın görev olaylarını iç içe gönderiyor. Şerit süreleri, şerit uzunluğuna göre hızlandırılmış olarak hesaplanıyor (test ayarı).
+- **Durum:** Gazebo'da denendi. İki rota doğru çizildi, kesişmedi ve 8 şeridin hepsi yeşile döndü.
+- **Renk düzeltmesi:** İlk denemede iki kesik rota da beyaz görünüyordu, çünkü rota rengi beyaza doğru açılıyordu (`ROUTE_LIGHTEN = 0,5`). Bu ayar 0 yapıldı; rotalar artık İHA'nın kendi renginde (İHA-1 mavi, İHA-2 turuncu). İzden ayrımı kesik desen sağlıyor.
+
+### 4.4 Gerçek uçuş denemeleri (3 Aralık 2026)
+- **Tek İHA kontrol uçuşu:** Görev döngüsü ortak fonksiyona taşındıktan sonra Deneme A (görev 1–4) tekrarlandı ve sorunsuz geçti. Tek İHA'nın davranışı değişmedi.
+- **İki İHA uçuşu:** CLAUDE.md §15'teki sırayla yapıldı ve video kaydı alındı. İki İHA birlikte kalktı. İHA-1 mavi rotayla görev 1–4'ü, İHA-2 turuncu rotayla görev 25, 44, 43, 41'i aynı anda uçtu. Rotalar ve izler kesişmedi, bütün şeritler yeşile döndü ve iki İHA birlikte indi.
+- **Hocaya nasıl anlatırım:** "Atamayı şimdilik ben veriyorum, ama sistem iki İHA'yı merkezi bir uçuş planı olmadan, her biri kendi görev listesiyle aynı anda uçuruyor. Bir sonraki adımda bu listeleri CBBA üretecek; ekrandaki her şey aynı kalacak."
+

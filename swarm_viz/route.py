@@ -9,7 +9,8 @@ Veri yalnızca A0.0.5 arayüzünden gelir (swarm_sim/mission_events.py):
 Böylece CBBA eklendiğinde (source="cbba") bu kod değişmez.
 
 Rota, İHA'nın gerçekten uçtuğu yolla aynıdır: geçişler fly_task.transit_waypoints ile
-(engelden kaçınan en kısa yol, K13) hesaplanır ve başlangıç, fly_task gibi alanın sol alt köşesidir.
+(engelden kaçınan en kısa yol, K13) hesaplanır. Başlangıç: mesajdaki isteğe bağlı `start`
+(A0.4.2, her İHA'nın kalkış noktası); yoksa fly_task gibi alanın sol alt köşesi.
 Dünya koordinatı = veri seti koordinatı (make_world.py şeritleri veri seti x, y ile çizer).
 """
 
@@ -164,6 +165,7 @@ class MissionView:
         self.assignment = {int(u): [int(t) for t in ts] for u, ts in msg.get("assignment", {}).items()}
         self.lane_state = {}
         rev = {int(u): f for u, f in msg.get("reversed", {}).items()}
+        starts = {int(u): (float(p[0]), float(p[1])) for u, p in msg.get("start", {}).items()}
         out = [("clear", None)]
         for uav, task_ids in sorted(self.assignment.items()):
             unknown = [t for t in task_ids if t not in self.scenario.lanes]
@@ -171,8 +173,9 @@ class MissionView:
                 self.warnings.append(f"IHA {uav}: senaryoda olmayan gorevler {unknown}; rota cizilmedi.")
                 continue
             lanes = [(t, *self.scenario.lanes[t]) for t in task_ids]
-            legs = planned_legs(self.scenario.env, self.scenario.start, lanes, rev.get(uav))
-            pts = route_polyline(self.scenario.start, legs)
+            start = starts.get(uav, self.scenario.start)
+            legs = planned_legs(self.scenario.env, start, lanes, rev.get(uav))
+            pts = route_polyline(start, legs)
             verts = []
             for a, b in dashes(pts, cfg.ROUTE_DASH_M, cfg.ROUTE_GAP_M):
                 verts.extend(quad(a, b, cfg.ROUTE_WIDTH_M, self.route_z))
