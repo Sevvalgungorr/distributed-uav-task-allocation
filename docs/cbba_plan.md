@@ -549,13 +549,13 @@ Her commit'ten önce `pytest`; uçuşa dokunan değişikliklerden sonra simülas
 
 # CBBA — Dağıtık görev atama
 
-> Durum: **K1 (Choi 2009 PDF'iyle doğrulama) dışında kararlar alındı.** K7 25 Kasım 2026'da kaynaklarıyla onaylandı. K16 aynı gün onaylandı (deney tasarımı, kaynak değil). CBBA kodu henüz yazılmadı.
+> Durum: **Bütün kararlar alındı.** K1: Choi 2009 PDF'i mevcut (3 Aralık 2026); Tablo I, A1.4'te kodla satır satır karşılaştırılacak. K7 25 Kasım 2026'da kaynaklarıyla onaylandı. K16 aynı gün onaylandı (deney tasarımı, kaynak değil). CBBA kodu A1.1 ile başladı.
 
 **Kaynaklar ve kısaltmalar:**
 - **[G §V-A], [G Eq. 7]** = Grøntved, Lundquist, Christensen, "Decentralized Multi-UAV Trajectory Task Allocation in Search and Rescue Applications", ICAR 2023, DOI 10.1109/icar58858.2023.10406912. Yazarların kabul edilmiş son taslağı, 8 sayfa; `~/makaleler/Grontved2023.pdf` (repoda değil).
 - **[T23 dosya:satır]** = yazarların açık kaynak uygulaması **trajallocpy**, makale dönemi sürümü: commit `13b7bb3` (4 Temmuz 2023, "tag"). Bu commit makaledeki Fig. 3, 4 ve 5'in dosyalarını ekliyor. `~/makaleler/trajallocpy_2023/` (salt okunur kopya, repoda değil).
 - **[T-HEAD dosya:satır]** = trajallocpy güncel sürüm, commit `d3932cf` (16 Mayıs 2026). Son commit'te "Fix CBBA correctness, add hard time windows" yazıyor, yani algoritma makaleden sonra değişmiş. **Bu yüzden referans olarak T23 kullanılır**; T-HEAD yalnızca karşılaştırma için anılır.
-- **[Choi 2009]** = Choi, Brunet, How, IEEE T-RO 25(4), 2009 (= makalenin [13] numaralı kaynağı). ⚠️ **PDF indirilemedi:** MIT DSpace hem sayfada hem dosya adresinde "HTTP 429 Too Many Requests" verdi. Choi'ye dayanan maddeler şimdilik Grøntved'in özetine ve T23'teki uygulamaya göre yazıldı ("Choi 2009 → G/T23 üzerinden").
+- **[Choi 2009]** = Choi, Brunet, How, "Consensus-Based Decentralized Auctions for Robust Task Allocation", IEEE T-RO 25(4):912–926, 2009 (= makalenin [13] numaralı kaynağı). MIT açık erişim kopyası, 16 sayfa; `~/makaleler/Choi2009.pdf` (repoda değil; 3 Aralık 2026'da kullanıcı indirdi). **Tablo I** ("Action rule for agent i based on communication with agent k regarding task j"): PDF'in 7. sayfası, dergi s. 917. Tablo metin olarak değil, görüntü/çizim olarak gömülü; sayfa resme çevrilerek okundu. Eylemler (update / reset / leave) ve demet bırakma kuralı Eq. 6, dergi s. 916 (PDF s. 6).
 - **Etiketler:** "MAKALEDE YOK" = makalede bulunamadı. Kodda bulunduysa kaynak T23 gösterilir; bulunamadıysa "karar gerekli" yazılır.
 
 ## C1. Problem tanımı
@@ -716,7 +716,7 @@ A0 harita / Gazebo işaretçileri      → aynı kod; panelde "CBBA"
 
 ---
 
-**A1.1 — `params.py` + `motion.py`** (commit 1)
+**A1.1 — `params.py` + `motion.py`** (commit 1) · ✅ **Tamamlandı (3 Aralık 2026)**
 - `params.py`: `LAMBDA = 0.95`, `V_MAX_MS = 3.0`, `A_MAX_MS2 = 1.0`, `OMEGA = 15`, `REWARD = 1.0`, kapasiteler (D1: 1200 s, K15: 1500 s, D2 tablosu). Her birinin yanında C4'teki kaynak.
 - `motion.py`: `ramp_time(d, v_max, a_max)` [G Eq. 7; T23 CBBA.py:149-151].
 - `fly_task.py`: `V_MAX = params.V_MAX_MS`, `A_MAX = params.A_MAX_MS2`. Uçuş davranışı değişmez.
@@ -760,7 +760,7 @@ A0 harita / Gazebo işaretçileri      → aynı kod; panelde "CBBA"
 - `update_task()`: 17 kural (güncelle / sıfırla / bırak) [T23 CBBA.py:274-404].
 - Demet kesme: kaybedilen ilk görevden (`n̄`) sonrakiler de çıkarılır; ω sayacı artar [T23 CBBA.py:406-427].
 - Yakınsama bayrağı: bu turda görev kaybedilmediyse yakınsamış sayılır [T23 CBBA.py:431-436].
-- **K1:** Choi 2009 PDF'i gelince 17 kural, Choi'nin tablosuyla satır satır karşılaştırılır. O zamana kadar kodda "geçici referans: T23" notu kalır ve bu adım "tamamlandı" sayılmaz.
+- **K1:** Choi 2009 PDF'i mevcut. Kod, Tablo I'deki 17 satırla (gönderen k / i / m / none × alıcı durumu) satır satır karşılaştırılır; her satır için ayrı test yazılır ve testte satır numarası belirtilir. T23 [CBBA.py:274-404] ile Tablo I arasında fark çıkarsa `paper_compat` T23'ü izler, fark raporlanır. Not: Tablo I'de eşit teklif için kural yok (yalnızca `>`); "eşitlikte küçük kimlik" T23'ten gelir [T23 CBBA.py:308-310].
 - **Testler (`tests/test_cbba.py`, bölüm 2):**
   - Tabloya dayalı: 17 kuralın her biri için gönderen/alıcı durumu → beklenen eylem (T23 satırlarından çıkarılır).
   - Eşit teklif → küçük kimlik kazanır.
@@ -807,7 +807,7 @@ A0 harita / Gazebo işaretçileri      → aynı kod; panelde "CBBA"
 
 | # | Konu | Durum | Karar ve kaynak |
 |---|---|---|---|
-| K1 | Uzlaşma kuralları, eşit teklif | ✅ Karar: Choi 2009 tablosu aynen. ⏳ PDF bekleniyor (MIT 429). | Geçici referans: 17 kural [T23 CBBA.py:274-404]; eşitlikte küçük kimlik [T23 CBBA.py:308-310]. Choi PDF'iyle karşılaştırılmadan uzlaşma kodu "tamamlandı" sayılmaz. |
+| K1 | Uzlaşma kuralları, eşit teklif | ✅ Karar: Choi 2009 tablosu aynen. ✅ **PDF mevcut (3 Aralık 2026), A1.4'te satır satır karşılaştırılacak.** | Tablo I: `~/makaleler/Choi2009.pdf`, PDF s. 7 (dergi s. 917), 17 satır; T23'teki 17 kuralla sayıca uyuşuyor, içerik karşılaştırması A1.4'te. Tablo I eşit teklifi tanımlamıyor; eşitlikte küçük kimlik [T23 CBBA.py:308-310]. Uzlaşma kodu bu karşılaştırma yapılmadan "tamamlandı" sayılmaz. |
 | K2 | Rampa nerede, `τ` neyi içeriyor | ✅ Kod esas | Her ayak ayrı rampa [T23 CBBA.py:107-118] — **önerimle aynı**. `τ_ij` = yalnızca birikmiş **geçiş** süreleri, şerit süreleri hariç [T23 CBBA.py:181-211] — **önerimden farklı** (ben şerit sürelerinin de dahil olmasını önermiştim). Kapasitede şerit süreleri dahil. |
 | K3 | `c̄_j` | ✅ | 1 [T23 Task.py:13] — önerimle aynı. |
 | K4 | Depot | ✅ Kod esas | Sınır kutusunda düzgün dağılım; alan dışı ve engel içi noktalar reddediliyor [T23 CoverageProblem.py:69-74]. Ortam başına 1 depot, bütün İHA'lar için ortak [T23 main.py:83-84]. Tohum: bütün çalışma için tek tohum, `random.seed(1352323)` [T23 main.py:126-128]; ortamlar sırayla aynı rastgele diziden. **Önerimden farkı:** ben ortam başına ayrı tohum önermiştim. D1 kodu taklit eder. 5 tohumlu duyarlılık analizi ek olarak kalır (test ayarı). |
@@ -831,7 +831,7 @@ A0 harita / Gazebo işaretçileri      → aynı kod; panelde "CBBA"
 - Elimizdeki makale yazarların kabul edilmiş son taslağı (SDU Research Portal). Bölüm ve denklem numaraları buna göre.
 - trajallocpy klonu: `~/makaleler/trajallocpy/` (güncel sürüm) ve `~/makaleler/trajallocpy_2023/` (`git worktree`, commit `13b7bb3`). İkisi de repo dışında; yalnızca okumak için.
 - **Eksik PDF'ler:**
-  - Choi 2009: MIT DSpace 429 hatası verdi; kullanıcı tarayıcıdan İndirilenler'e indirecek, `~/makaleler/Choi2009.pdf` olarak kopyalanıp K1 doğrulanacak.
+  - ~~Choi 2009~~: 3 Aralık 2026'da kullanıcı indirdi (OneDrive klasörüne kaydolmuştu), `~/makaleler/Choi2009.pdf` olarak kopyalandı.
   - Turner 2017: K5 koddan çözüldüğü için şimdilik gerekmiyor.
   - Zeng 2019 ve Rodrigues 2021: A4'ten önce gerekli.
 - **K7 kaynakları** (arXiv'den indirildi, 25 Kasım 2026):

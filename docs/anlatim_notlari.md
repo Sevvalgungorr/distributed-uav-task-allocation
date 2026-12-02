@@ -178,3 +178,20 @@ Yeni özellikler eklendikçe bu dosyanın sonuna yazılır.
 - **İki İHA uçuşu:** CLAUDE.md §15'teki sırayla yapıldı ve video kaydı alındı. İki İHA birlikte kalktı. İHA-1 mavi rotayla görev 1–4'ü, İHA-2 turuncu rotayla görev 25, 44, 43, 41'i aynı anda uçtu. Rotalar ve izler kesişmedi, bütün şeritler yeşile döndü ve iki İHA birlikte indi.
 - **Hocaya nasıl anlatırım:** "Atamayı şimdilik ben veriyorum, ama sistem iki İHA'yı merkezi bir uçuş planı olmadan, her biri kendi görev listesiyle aynı anda uçuruyor. Bir sonraki adımda bu listeleri CBBA üretecek; ekrandaki her şey aynı kalacak."
 
+
+---
+
+## Adım 5 — CBBA çekirdeği (A1) (3 Aralık 2026)
+
+### 5.0 Choi 2009 makalesi ve Tablo I
+- **Ne oldu:** CBBA'nın orijinal makalesi (Choi, Brunet, How, IEEE T-RO 2009) indirildi ve `~/makaleler/Choi2009.pdf` olarak kopyalandı; repoya eklenmedi. İHA'ların anlaşma kurallarını veren Tablo I, PDF'in 7. sayfasında (dergi s. 917). Tablo metin olarak değil, resim olarak gömülü; sayfa resme çevrilerek okundu.
+- **Ne bulundu:** Tabloda 17 satır var. Gönderen İHA'nın "kazanan kim" bilgisi için 4 durum (k, i, başka biri, kimse), her birinde alıcı için 4–5 durum. Bu sayı yazarların kodundaki 17 kuralla uyuşuyor. İçerik karşılaştırması A1.4'te yapılacak.
+- **Dikkat:** Tablo I eşit teklif durumunu tanımlamıyor (yalnızca "büyükse"). "Eşitlikte küçük kimlikli İHA kazanır" kuralı yazarların kodundan geliyor.
+- **Hocaya nasıl anlatırım:** "Uzlaşma kurallarını yazarların kodundan değil, CBBA'nın orijinal makalesindeki tablodan doğrulayacağım. Her kural için ayrı bir test olacak."
+
+### 5.1 Parametreler ve hız rampası (`swarm_core/params.py`, `swarm_core/motion.py`)
+- **Ne yapıyor:** `params.py` bütün deney parametrelerini kaynaklarıyla tek bir yerde tutuyor: λ = 0,95, v_max = 3 m/s, a_max = 1 m/s², ω = 15 ve kapasiteler. `motion.py`, bir mesafeyi duruştan duruşa uçmanın kaç saniye sürdüğünü hesaplıyor (Grøntved Eq. 7).
+- **Neden:** CBBA'nın puanı, İHA'nın göreve ne zaman varacağına bağlı. Bu süre de hız rampasıyla hesaplanıyor. Uçuş programı (`fly_task.py`) da hız sınırlarını artık aynı dosyadan okuyor, böylece algoritmanın varsaydığı hız ile Gazebo'da uçulan hız aynı yerden geliyor.
+- **Formül:** Kısa mesafede (9 m'den az) İHA azami hıza çıkamadan yavaşlamaya başlıyor: `τ = √(4d / a)`. Uzun mesafede hızlanıyor, 3 m/s'de gidiyor ve yavaşlıyor: `τ = d / v + v / a`. 9 m'de iki formül de 6 s veriyor.
+- **Test:** Değerler formülden elle hesaplandı: 4,5 m → 4,243 s, 20 m → 9,667 s, 9 m'de iki formül de 6 s. Hesap testin içinde yorum olarak yazılı.
+- **Hocaya nasıl anlatırım:** "Algoritmanın kullandığı her sayının yanında hangi makalenin hangi bölümünden geldiği yazıyor. Kaynağı olmayan değer deney parametresi olamıyor."

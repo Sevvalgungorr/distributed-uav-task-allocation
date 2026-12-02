@@ -1,0 +1,34 @@
+"""Deney parametreleri — her birinin kaynağıyla (docs/cbba_plan.md C4, C7).
+
+Kural (CLAUDE.md §14.2): Kaynağı olmayan değer deney parametresi olamaz. Bu dosyada yalnızca
+kaynağı olan değerler durur; test ayarları kendi dosyalarında "test ayarı" diye işaretlenir.
+
+Kısaltmalar:
+  [G]   Grøntved, Lundquist, Christensen, ICAR 2023, DOI 10.1109/icar58858.2023.10406912
+  [T23] yazarların kodu trajallocpy, commit 13b7bb3 (makale dönemi)
+"""
+
+# --- Hareket modeli: hız rampası (G Eq. 7) ---
+V_MAX_MS = 3.0     # azami hız, m/s          [G §V]; [T23 CBBA.py:38]
+A_MAX_MS2 = 1.0    # azami ivme, m/s²        [G §V]; [T23 CBBA.py:39]
+
+# --- Puan fonksiyonu: zamana göre indirimli ödül (G Eq. 6) ---
+LAMBDA = 0.95      # indirim katsayısı       [G §V]; [T23 CBBA.py:69]
+                   # (güncel trajallocpy'de 0,99; makale metni ve makale dönemi kodu 0,95 — C4)
+REWARD = 1.0       # sabit görev ödülü c̄_j   [G §IV-A] "sabit"; [T23 Task.py:13] (K3)
+
+# --- CBBA ---
+OMEGA = 15         # azami atama çarpanı ω: bir görev demetten ilk kaybedilen görev olarak
+                   # ω'dan fazla kez kaybedilirse artık teklif verilmez
+                   # [G §V] -> Turner 2017; tanım [T23 CBBA.py:72, 238, 421-423] (K5)
+
+# --- Kapasite L_t = azami uçuş süresi, saniye [G §V] ---
+CAPACITY_D1_S = 1200.0      # D1, 2 İHA                         [G §V, §V-A, Fig. 2–3]
+CAPACITY_D1_ALT_S = 1500.0  # D1 ek karşılaştırma (K15)         yazarların sonuç dosyası
+                            #   2robots_1500capacity_AC300.csv (C10)
+CAPACITY_SCALABILITY_S = {  # D2/D3, İHA sayısı -> kapasite    [G Fig. 4–5 açıklaması]
+    2: 1500.0, 4: 750.0, 6: 600.0, 8: 500.0, 10: 500.0, 12: 500.0, 14: 500.0,
+}                           #   (betikteki farklı değerler: C10)
+# D6 (Gazebo, 5 İHA): 600 s — MAKALEDE YOK, temkinli seçim (C7 karar 2): 5 İHA için
+# makalede kapasite yok; 4 İHA (750 s) ile 6 İHA (600 s) arasından daha kısıtlayıcı olanı.
+CAPACITY_D6_S = 600.0

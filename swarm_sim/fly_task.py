@@ -41,6 +41,7 @@ from mavsdk.asyncio.plugins.telemetry import TelemetryAsync
 
 from swarm_core.dataset import load_boundary, load_obstacles, load_tasks
 from swarm_core.environment import Environment
+from swarm_core.params import A_MAX_MS2, V_MAX_MS
 from swarm_sim.mission_events import MissionEventSender
 from swarm_sim.takeoff_land import (
     CONNECTION_URL,
@@ -54,8 +55,8 @@ from swarm_sim.takeoff_land import (
     wait_for_health,
 )
 
-V_MAX = 3.0                 # m/s,  Grøntved vd. 2023 (CLAUDE.md bölüm 13)
-A_MAX = 1.0                 # m/s², Grøntved vd. 2023 (CLAUDE.md bölüm 13)
+V_MAX = V_MAX_MS            # m/s,  Grøntved vd. 2023 — tek kaynak: swarm_core/params.py
+A_MAX = A_MAX_MS2           # m/s², Grøntved vd. 2023 — tek kaynak: swarm_core/params.py
 # TEST AYARLARI (CLAUDE.md bölüm 14, kural 2): Aşağıdaki değerlerin akademik kaynağı yoktur.
 # Uçuşu simülasyonda kararlı yapmak için seçilmiştir; deney parametresi olarak kullanılmaz.
 SETPOINT_RATE_HZ = 10       # Test ayarı. (PX4 offboard için en az 2 Hz gerekir; 10 Hz seçimdir.)
