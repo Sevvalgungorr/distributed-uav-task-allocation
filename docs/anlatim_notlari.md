@@ -195,3 +195,19 @@ Yeni özellikler eklendikçe bu dosyanın sonuna yazılır.
 - **Formül:** Kısa mesafede (9 m'den az) İHA azami hıza çıkamadan yavaşlamaya başlıyor: `τ = √(4d / a)`. Uzun mesafede hızlanıyor, 3 m/s'de gidiyor ve yavaşlıyor: `τ = d / v + v / a`. 9 m'de iki formül de 6 s veriyor.
 - **Test:** Değerler formülden elle hesaplandı: 4,5 m → 4,243 s, 20 m → 9,667 s, 9 m'de iki formül de 6 s. Hesap testin içinde yorum olarak yazılı.
 - **Hocaya nasıl anlatırım:** "Algoritmanın kullandığı her sayının yanında hangi makalenin hangi bölümünden geldiği yazıyor. Kaynağı olmayan değer deney parametresi olamıyor."
+
+### 5.2 Puanlama (`swarm_core/scoring.py`)
+- **Ne yapıyor:** CBBA'da bir İHA'nın bir göreve vereceği teklifin hesabı. Dört parça var:
+  - **Yol süresi:** iki nokta arası, engellerden kaçınan yolun uzunluğu ve hız rampasıyla hesaplanıyor.
+  - **Rota maliyeti:** depodan çıkıp bütün görevleri uçup depoya dönmenin toplam süresi. Kapasite (azami uçuş süresi) bununla karşılaştırılıyor.
+  - **Puan:** her görev için `0,95^(varış süresi)`. Göreve ne kadar geç varılırsa puan o kadar azalıyor (Grøntved Eq. 6).
+  - **Şerit yönü:** bir şerit rotaya eklenirken iki ucundan hangisine girileceği seçiliyor (Grøntved Eq. 8).
+- **Neden:** CBBA'da her İHA, bir görevi rotasına ekleyince puanının ne kadar arttığına bakarak teklif veriyor. Görevi erken bitirebilecek İHA daha yüksek teklif veriyor. Bu dosya o artışı hesaplıyor.
+- **Yazarların kodundaki ayrıntılar (aynen uygulandı, `paper_compat`):**
+  - Varış süresine yalnızca görevler arası geçişler giriyor, şeritlerin kendi uçuş süresi girmiyor.
+  - Yön yalnızca bir önceki göreve göre seçiliyor; rotanın başına eklenen görevde yön seçilmiyor.
+  - Yön seçilse bile sonraki ayak ve depoya dönüş, şeridin çevrilmemiş ucundan hesaplanıyor.
+  - Depoya dönüş terimi puanın yalnızca bir tarafında var.
+- **Yeni bulgu (K18):** Yazarların şerit ters çevirme fonksiyonu ilk çağrıda giriş ve çıkış uçlarını değiştirmiyor, yalnızca ikinci çağrıda değiştiriyor. Bu yüzden ilk "ters" kararı hesaplara yansımıyor. `scoring.py` bundan etkilenmiyor; bir sonraki adımdan (A1.3) önce bunun nasıl ele alınacağına karar verilecek.
+- **Test:** 13 test. Değerler formülden elle hesaplandı ve hesapların tamamı testte yorum olarak yazılı. Örnek: iki görevli rotanın puanı `0,95^9,6667 + 0,95^13,9093 = 1,09901`.
+- **Hocaya nasıl anlatırım:** "Yazarların kodunu satır satır okuyup aynı hesabı yaptım. Makale metninden ayrıldığı yerleri ve kodda bulduğum bir tutarsızlığı not ettim. Makaleyle karşılaştırmayı yazarların koduyla aynı davranışla, kendi deneylerimi ise düzeltilmiş sürümle yapacağım."

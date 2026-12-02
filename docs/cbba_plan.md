@@ -727,7 +727,7 @@ A0 harita / Gazebo işaretçileri      → aynı kod; panelde "CBBA"
   - `fly_task.V_MAX`/`A_MAX` params'taki değerlerle aynı.
   - Mevcut 96 test geçmeye devam ediyor.
 
-**A1.2 — `scoring.py`** (commit 2)
+**A1.2 — `scoring.py`** (commit 2) · ✅ **Tamamlandı (3 Aralık 2026)**
 - `travel_time(env, a, b)`: engelden kaçınan yol uzunluğu (K13, `environment.py`) → `ramp_time`. Aynı nokta çifti için önbellek, çünkü AC300'de aynı yollar binlerce kez soruluyor.
 - `path_cost(start, path)`: depot → ilk giriş + geçişler + şeritlerin kendisi + son çıkış → depot [T23 CBBA.py:107-118]. Kapasite kontrolünde kullanılır (K2, K12).
 - `path_reward(start, path)`: `Σ λ^τ · c̄`. `τ` yalnızca birikmiş geçiş süresi, şerit süresi hariç [T23 CBBA.py:155-167; K2].
@@ -742,6 +742,7 @@ A0 harita / Gazebo işaretçileri      → aynı kod; panelde "CBBA"
   - Sıfır uzunlukta görev (h1, 9. görev) hata vermiyor (K11).
 
 **A1.3 — `cbba.py`: teklif ve demet oluşturma** (commit 3)
+- ⚠️ **Başlamadan önce karar gerekli: K18** (T23'teki `Task.reverse()` tutarsızlığı `paper_compat`'ta taklit edilecek mi).
 - `CbbaAgent`: `y` (kazanan teklifler), `z` (kazanan İHA'lar), demet `b`, yol `p`, yön bayrakları, zaman damgaları, ω sayacı [T23 CBBA.py:12-73].
 - `bids()` → her görev için marjinal puan ve en iyi ekleme yeri [G Eq. 1, 8; T23 CBBA.py:225-250].
 - `build_bundle()` [G Eq. 2; T23 CBBA.py:252-272]:
@@ -760,6 +761,7 @@ A0 harita / Gazebo işaretçileri      → aynı kod; panelde "CBBA"
 - `update_task()`: 17 kural (güncelle / sıfırla / bırak) [T23 CBBA.py:274-404].
 - Demet kesme: kaybedilen ilk görevden (`n̄`) sonrakiler de çıkarılır; ω sayacı artar [T23 CBBA.py:406-427].
 - Yakınsama bayrağı: bu turda görev kaybedilmediyse yakınsamış sayılır [T23 CBBA.py:431-436].
+- **Eşit teklif (kullanıcı notu, 3 Aralık 2026):** Yalnızca Tablo I'e değil, Choi 2009'un **metnine** de bakılacak; eşitlik durumundan söz ediliyor mu, ediliyorsa nasıl çözülüyor. Sonuç K1 satırına yazılır.
 - **K1:** Choi 2009 PDF'i mevcut. Kod, Tablo I'deki 17 satırla (gönderen k / i / m / none × alıcı durumu) satır satır karşılaştırılır; her satır için ayrı test yazılır ve testte satır numarası belirtilir. T23 [CBBA.py:274-404] ile Tablo I arasında fark çıkarsa `paper_compat` T23'ü izler, fark raporlanır. Not: Tablo I'de eşit teklif için kural yok (yalnızca `>`); "eşitlikte küçük kimlik" T23'ten gelir [T23 CBBA.py:308-310].
 - **Testler (`tests/test_cbba.py`, bölüm 2):**
   - Tabloya dayalı: 17 kuralın her biri için gönderen/alıcı durumu → beklenen eylem (T23 satırlarından çıkarılır).
@@ -824,6 +826,19 @@ A0 harita / Gazebo işaretçileri      → aynı kod; panelde "CBBA"
 | **K15** | D1 kapasitesi | ✅ **Onaylandı** | Ana tablo **1200 s** (makale metni); ek olarak **1500 s** (sonuç dosyası). **Gerekçe:** C10'da gözlemlenen farkı açıkça göstermek. |
 | **K16** | İHA arızası (D5) | ✅ **Onaylandı (25 Kasım 2026): belirlenmiş senaryo.** ⚠️ **Deney tasarımı — kaynak değil, bizim seçimimiz.** | **Arıza anı:** kapasitenin (`L_t`) **%25, %50, %75**'i (erken / orta / geç arıza). Kapasiteye oransal olduğu için D2'deki farklı `L_t` değerlerinde (1500/750/600/500 s) karşılaştırılabilir. **Düşen İHA:** (1) **en etkili durum:** arıza anında en çok kalan görevi olan İHA (kalan görev = yolunda olup henüz başlanmamış görevler; eşitlikte küçük kimlik, K1/K8 ile tutarlı — bu eşitlik kuralı da bizim seçimimiz); (2) **rastgele seçilen İHA**, 10 tohum: **test ayarı.** Olasılıklı arıza modeli kullanılmıyor; Aznar 2026'nın olasılıkları (adım süresi tanımsız) kullanılmadı, yalnızca C9'da ilgili çalışma olarak anılıyor. |
 | **K17** | Doğrulama görevinin ödülü ve bekleme süresi (A7) | ⏳ Açık | Tarama görevlerinde `c̄_j = 1` (K3). Doğrulama görevi için kaynak aranacak; bulunamazsa deney tasarımı olarak işaretlenir. |
+
+### K18 — T23'te şerit ters çevirme tutarsızlığı (yeni bulgu, 3 Aralık 2026) · ⏳ **Karar gerekli (A1.3'ten önce)**
+
+- **Bulgu:** Görevler `TrajectoryTask(id, trajectory, start=coords[0], end=coords[-1])` ile oluşturuluyor [T23 CoverageProblem.py:30]. `Task.reverse()` [T23 Task.py:19-23] önce çizgiyi ters çeviriyor, sonra `end = coords[0]`, `start = coords[-1]` atıyor. Sonuç:
+  - **1. çağrı:** çizgi ters döner ama `start`/`end` **değişmez**;
+  - **2. çağrı:** `start`/`end` yer değiştirir, çizgi ilk haline döner; bu böyle sürer.
+  - Kısa bir denemeyle doğrulandı (shapely, aynı kod).
+- **Etkisi:** Puan ve kapasite hesapları `start`/`end`'i kullanıyor [T23 107-219], çizgiyi kullanmıyor. Bu yüzden bir İHA bir şeridi **ilk kez** "ters" seçtiğinde, sonraki hesaplar şeridi hâlâ eski yönde sayıyor. Yön seçimi ancak aynı şerit ikinci kez ters seçilince etkili oluyor. `getTravelPath` [T23 77-87] de `start`/`end` kullandığı için raporlanan rotalar da bundan etkileniyor. Makaledeki %6 iyileşme sonucu bu kodla üretildi.
+- **Seçenekler:**
+  1. `paper_compat` bunu **aynen** taklit eder (her şerit için ters çevirme sayacı; `start`/`end` yalnızca çift sayıda çağrıdan sonra yer değiştirmiş olur). `corrected` modunda yön doğru uygulanır. D1'de fark raporlanır.
+  2. `paper_compat`'ta da doğru uygulanır ve bu tek fark not edilir.
+- **Öneri:** Seçenek 1. `paper_compat`'ın amacı yazarların sayılarını yeniden üretmek; bu davranış o sayıların parçası.
+- `scoring.py` bundan etkilenmez: yönü dışarıdan (İHA'nın yerel durumu) alır. Karar `cbba.py`'deki yerel durumu belirler.
 
 ## C9. Kaynak notları
 

@@ -1,0 +1,124 @@
+"""CBBA puanlama: yol süresi, rota maliyeti (kapasite), zamana göre indirimli puan, şerit yönü (A1.2).
+
+Plan: docs/cbba_plan.md C3, C6.1 (A1.2). Yalnızca `paper_compat` modu (K14): yazarların makale
+dönemi kodunu [T23 = trajallocpy commit 13b7bb3, task_allocation/CBBA.py] olduğu gibi uygular.
+
+Kısaltmalar: [G] Grøntved vd. 2023; [T23 satır] = task_allocation/CBBA.py satırı.
+
+Görev gösterimi: her şerit, İHA'nın O ANKİ yerel yönelimiyle bir (giriş, çıkış) nokta çifti.
+T23'te bir şerit ters seçilince İHA'nın yerel kopyası kalıcı olarak ters çevrilir
+[T23 264-266, Task.py:19-23]; bu durum A1.3'te (cbba.py) tutulur. Bu modül yalnızca kendisine
+verilen yönelimle hesap yapar.
+
+T23 DAVRANIŞI (paper_compat'ta aynen; makale metninden farklı ya da makalede yok — K2, K14):
+  (a) τ yalnızca birikmiş GEÇİŞ süresidir; şeritlerin kendi uçuş süresi τ'ya eklenmez
+      [T23 159-167, 181-211] (K2).
+  (b) Yön yalnızca eklenen görevden ÖNCEKİ görevin çıkışına göre seçilir; görev başa (n = 0)
+      eklenirse yön seçilmez [T23 186, 199-205] (K14a).
+  (c) Yön seçildiğinde bile, eklenen görevden SONRAKİ ayak ve depoya dönüş, görevin
+      çevrilmemiş (verilen) çıkışından hesaplanır [T23 207-217] (K14a'nın sonucu).
+  (d) Depoya dönüş terimi yalnızca yeni görevli puanda var, mevcut yolun puanında yok
+      [T23 159-167 ile 213-218] (K14b).
+  (e) İki uç eşit uzaklıktaysa yön değişmez (yalnızca kesin büyüklükte ters) [T23 169-179].
+  (f) Puan terimlerindeki ödül, sıradaki değil o anki döngü görevinin ödülüdür [T23 166, 211];
+      bütün ödüller sabit c̄ = 1 olduğu için (K3) sonucu değiştirmez; burada tek REWARD kullanılır.
+
+Bu modül Gazebo, MAVSDK veya arayüz kütüphanesi import etmez.
+"""
+
+from functools import lru_cache
+
+from swarm_core.motion import ramp_time
+from swarm_core.params import A_MAX_MS2, LAMBDA, REWARD, V_MAX_MS
+
+MODES = ("paper_compat",)
+
+
+class Scorer:
+    """Bir ortam (engeller) için puan ve maliyet hesapları; yol süreleri önbellekte tutulur."""
+
+    def __init__(self, env, mode="paper_compat", lam=LAMBDA, reward=REWARD, v_max=V_MAX_MS, a_max=A_MAX_MS2):
+        if mode not in MODES:
+            raise NotImplementedError(f"mod {mode!r} henuz yok (A1 yalnizca {MODES}; 'corrected' sonra, K14)")
+        self.env, self.mode = env, mode
+        self.lam, self.reward, self.v_max, self.a_max = lam, reward, v_max, a_max
+        self._travel = lru_cache(maxsize=None)(self._travel_uncached)   # [T23 139: @cache]
+
+    # ---------- yol süresi ----------
+    def _travel_uncached(self, a, b):
+        _, dist = self.env.shortest_path(a, b)           # engelden kaçınan en kısa yol (K13)
+        return ramp_time(dist, self.v_max, self.a_max)   # [G Eq. 7]; [T23 139-153]
+
+    def travel_time(self, a, b):
+        """a -> b, duruştan duruşa uçuş süresi (s): engelden kaçınan yolun uzunluğu + hız rampası."""
+        return self._travel((float(a[0]), float(a[1])), (float(b[0]), float(b[1])))
+
+    def discounted(self, tau):
+        """λ^τ · c̄  [G Eq. 6]; [T23 155-157]."""
+        return self.lam ** tau * self.reward
+
+    # ---------- kapasite ----------
+    def path_cost(self, start, lanes):
+        """Rotanın toplam uçuş süresi (s) — kapasite L_t ile karşılaştırılır [G §V]; [T23 107-119] (K12).
+
+        = depo -> ilk giriş + geçişler (çıkış -> sonraki giriş) + her şeridin kendisi + son çıkış -> depo.
+        lanes: [(giriş, çıkış), ...] yol sırasıyla.
+        """
+        if not lanes:
+            return 0.0
+        cost = self.travel_time(start, lanes[0][0])
+        for (_, e), (s, _) in zip(lanes, lanes[1:]):
+            cost += self.travel_time(e, s)
+        for s, e in lanes:
+            cost += self.travel_time(s, e)
+        cost += self.travel_time(start, lanes[-1][1])    # T23 bu yönde soruyor (depo -> son çıkış) [T23 117]
+        return cost
+
+    def within_capacity(self, start, lanes, capacity_s):
+        """Demete ekleme döngüsünün koşulu: maliyet <= kapasite [T23 253] (eklemeden ÖNCE kontrol, K14c)."""
+        return self.path_cost(start, lanes) <= capacity_s
+
+    # ---------- puan ----------
+    def path_reward(self, start, lanes):
+        """Mevcut yolun puanı S_i^{p_i} = Σ λ^{τ_j} c̄  [G Eq. 6]; [T23 159-167].
+
+        τ_j = depodan j'nin girişine kadar birikmiş geçiş süresi (şerit süreleri hariç, (a)).
+        Depoya dönüş terimi yok (d).
+        """
+        if not lanes:
+            return 0.0
+        tau = self.travel_time(start, lanes[0][0])
+        s_p = self.discounted(tau)
+        for (_, e), (s, _) in zip(lanes, lanes[1:]):
+            tau += self.travel_time(e, s)
+            s_p += self.discounted(tau)
+        return s_p
+
+    def entry_choice(self, point, lane):
+        """point'ten şeridin hangi ucuna girilmeli: (süre, ters_mi)  [G §IV-A]; [T23 169-179].
+
+        Ters, yalnızca çıkış ucu KESİNLİKLE daha yakınsa (e).
+        """
+        to_start, to_end = self.travel_time(point, lane[0]), self.travel_time(point, lane[1])
+        return (to_end, True) if to_start > to_end else (to_start, False)
+
+    def reward_with_task(self, start, lanes, lane, n):
+        """Görev `lane`, yolun n. sırasına eklenince puan ve yön: (S, ters_mi)  [G Eq. 8]; [T23 181-219].
+
+        Marjinal puan (A1.3) = bu değer − path_reward(start, lanes)  [G Eq. 1, 8]; [T23 227-246].
+        """
+        temp = list(lanes)
+        temp.insert(n, lane)
+        is_reversed = False
+        tau = self.travel_time(start, temp[0][0])        # n = 0: yön seçilmez (b)
+        s_p = self.discounted(tau)
+        for k in range(len(temp) - 1):
+            if k == n - 1:                               # eklenen görevin girişi: iki uçtan yakın olan (b)
+                leg, is_reversed = self.entry_choice(temp[k][1], temp[k + 1])
+            else:                                        # eklenen görevden sonraki ayak çevrilmemiş çıkıştan (c)
+                leg = self.travel_time(temp[k][1], temp[k + 1][0])
+            tau += leg
+            s_p += self.discounted(tau)
+        tau += self.travel_time(temp[-1][1], start)      # depoya dönüş terimi (d), çevrilmemiş çıkıştan (c)
+        s_p += self.discounted(tau)
+        return s_p, is_reversed

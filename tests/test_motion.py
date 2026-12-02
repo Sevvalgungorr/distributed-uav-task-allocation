@@ -69,7 +69,7 @@ def test_fly_task_reads_speed_limits_from_params():
 def test_swarm_core_motion_and_params_have_no_sim_imports():
     import ast
     from pathlib import Path
-    for name in ("motion.py", "params.py"):
+    for name in ("motion.py", "params.py", "scoring.py"):
         tree = ast.parse((Path(__file__).resolve().parent.parent / "swarm_core" / name).read_text())
         mods = {a.name for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}
         mods |= {n.module for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)}
