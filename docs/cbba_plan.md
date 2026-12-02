@@ -697,6 +697,94 @@ A0 harita / Gazebo işaretçileri      → aynı kod; panelde "CBBA"
 ```
 `reversed` alanı A0.0.5'e eklendi (K9 ✅).
 
+### C6.1 A1 uygulama planı · **Onaylandı (3 Aralık 2026)**
+
+**Kararlar (kullanıcı, 3 Aralık 2026):**
+- Sıra: params + motion → scoring → teklif/demet → uzlaşma kuralları → network + allocation.
+- Her adım kendi testiyle ayrı commit (kural 4). Bir adım testleri geçmeden sonrakine geçilmez.
+- **Önce yalnızca `paper_compat`** (K14): T23'ün davranışı olduğu gibi uygulanır. `corrected` modu A1 bittikten sonra ayrı bir plan adımıyla eklenir; A1'de kodda yalnızca `mode` parametresinin yeri bırakılır (`"paper_compat"` dışındaki değer `NotImplementedError`).
+- `fly_task.py`'deki `V_MAX` ve `A_MAX` `swarm_core/params.py`'den okunur; aynı değer iki yerde tanımlı olmaz.
+- A2'deki birim testleri ayrı bir aşama olarak beklemez; her A1 adımının testi o adımla birlikte yazılır. A2 bölümündeki liste (C5) bu adımlara dağıtıldı.
+
+**Genel kurallar:**
+- `swarm_core/` Gazebo, MAVSDK ve arayüz kütüphanesi import etmez. Bunu bir test kontrol eder (A1.5).
+- Her fonksiyonun yanında kaynağı yazılır: [G Eq./§], [T23 dosya:satır].
+- T23'ün makaleden ayrılan ya da tuhaf görünen davranışları `paper_compat`'ta **aynen** uygulanır ve kodda "T23 davranışı" diye işaretlenir. Bulunanlar:
+  - Kazanan İHA listesi başlangıçta İHA'nın kendi kimliğiyle dolduruluyor (−1 değil) [T23 CBBA.py:45].
+  - `Experiment.solve` uzlaşmada son döngüdeki `Y` değişkenini kontrol ediyor [T23 Experiment.py:134-137]. Tam bağlı ağda etkisi yok, A5'te (kısmi ağ) yeniden ele alınır.
+- Başlangıç noktası İHA başına verilebilir (Gazebo'da İHA'lar 3 m arayla duruyor). D1'de makaledeki gibi hepsine aynı depot verilir [G §V-A].
+
+---
+
+**A1.1 — `params.py` + `motion.py`** (commit 1)
+- `params.py`: `LAMBDA = 0.95`, `V_MAX_MS = 3.0`, `A_MAX_MS2 = 1.0`, `OMEGA = 15`, `REWARD = 1.0`, kapasiteler (D1: 1200 s, K15: 1500 s, D2 tablosu). Her birinin yanında C4'teki kaynak.
+- `motion.py`: `ramp_time(d, v_max, a_max)` [G Eq. 7; T23 CBBA.py:149-151].
+- `fly_task.py`: `V_MAX = params.V_MAX_MS`, `A_MAX = params.A_MAX_MS2`. Uçuş davranışı değişmez.
+- **Testler (`tests/test_motion.py`):**
+  - 4,5 m → 4,243 s; 20 m → 9,667 s (C3).
+  - d = 0 → 0 s.
+  - d_a = 9 m'de iki kol aynı değeri veriyor (6 s); süre mesafeyle artıyor.
+  - `fly_task.V_MAX`/`A_MAX` params'taki değerlerle aynı.
+  - Mevcut 96 test geçmeye devam ediyor.
+
+**A1.2 — `scoring.py`** (commit 2)
+- `travel_time(env, a, b)`: engelden kaçınan yol uzunluğu (K13, `environment.py`) → `ramp_time`. Aynı nokta çifti için önbellek, çünkü AC300'de aynı yollar binlerce kez soruluyor.
+- `path_cost(start, path)`: depot → ilk giriş + geçişler + şeritlerin kendisi + son çıkış → depot [T23 CBBA.py:107-118]. Kapasite kontrolünde kullanılır (K2, K12).
+- `path_reward(start, path)`: `Σ λ^τ · c̄`. `τ` yalnızca birikmiş geçiş süresi, şerit süresi hariç [T23 CBBA.py:155-167; K2].
+- `reward_with_task(start, path, task, n)`: görev `n`. sıraya eklenince puan ve seçilen yön. `paper_compat`:
+  - Yön yalnızca önceki görevin çıkışına göre seçilir; `n = 0`'da yön seçilmez [T23 CBBA.py:169-205].
+  - Depot dönüş terimi yalnızca bu tarafta var [T23 CBBA.py:213-218] (K14).
+- **Testler (`tests/test_scoring.py`):**
+  - Engelsiz küçük bir kare üzerinde elle hesaplanmış değerler (yol = düz çizgi).
+  - Puan λ'nın kuvvetleri.
+  - Yön seçimi: ters uç daha yakınsa `reversed = True`; `n = 0`'da yön seçilmiyor.
+  - Depot terimi asimetrisi.
+  - Sıfır uzunlukta görev (h1, 9. görev) hata vermiyor (K11).
+
+**A1.3 — `cbba.py`: teklif ve demet oluşturma** (commit 3)
+- `CbbaAgent`: `y` (kazanan teklifler), `z` (kazanan İHA'lar), demet `b`, yol `p`, yön bayrakları, zaman damgaları, ω sayacı [T23 CBBA.py:12-73].
+- `bids()` → her görev için marjinal puan ve en iyi ekleme yeri [G Eq. 1, 8; T23 CBBA.py:225-250].
+- `build_bundle()` [G Eq. 2; T23 CBBA.py:252-272]:
+  - Kapasite eklemeden önce kontrol edilir (K14c).
+  - Görev yalnızca teklif bilinen en yüksek tekliften büyükse eklenir.
+  - ω eşiğini aşan görevlere teklif verilmez (K5).
+- **Testler (`tests/test_cbba.py`, bölüm 1):**
+  - Tek İHA, büyük kapasite: bütün görevleri alıyor, her görev bir kez.
+  - Küçük kapasite: ekleme kapasite dolunca duruyor; T23'teki "biraz aşabilir" davranışı da aynen var.
+  - Marjinal puan negatif değil.
+  - ω sayacı eşiği aşan görev teklif almıyor.
+  - Başkasının daha yüksek teklif verdiği görev eklenmiyor.
+
+**A1.4 — `cbba.py`: uzlaşma kuralları** (commit 4)
+- `message()` / `receive(...)`: `y`, `z` ve zaman damgaları [T23 CBBA.py:101-105].
+- `update_task()`: 17 kural (güncelle / sıfırla / bırak) [T23 CBBA.py:274-404].
+- Demet kesme: kaybedilen ilk görevden (`n̄`) sonrakiler de çıkarılır; ω sayacı artar [T23 CBBA.py:406-427].
+- Yakınsama bayrağı: bu turda görev kaybedilmediyse yakınsamış sayılır [T23 CBBA.py:431-436].
+- **K1:** Choi 2009 PDF'i gelince 17 kural, Choi'nin tablosuyla satır satır karşılaştırılır. O zamana kadar kodda "geçici referans: T23" notu kalır ve bu adım "tamamlandı" sayılmaz.
+- **Testler (`tests/test_cbba.py`, bölüm 2):**
+  - Tabloya dayalı: 17 kuralın her biri için gönderen/alıcı durumu → beklenen eylem (T23 satırlarından çıkarılır).
+  - Eşit teklif → küçük kimlik kazanır.
+  - `n̄`'dan sonraki görevler bırakılıyor ve sıfırlanıyor.
+  - Zaman damgası güncelleniyor.
+
+**A1.5 — `network.py` + `allocation.py`** (commit 5)
+- `network.py`: senkron turlar, tam bağlı ağ [T23 Experiment.py:102-157; K6]. Her tur: herkes demet oluşturur → mesajlar toplanır → herkes alır → herkes uzlaşır. Bütün İHA'lar yakınsayınca durur. Paket kaybı ve İHA düşmesi A5'te eklenir; arayüzde yeri bırakılır.
+- **Sonsuz döngü koruması:** azami tur sayısı. **Test ayarı**, kaynağı yok. Aşılırsa hata verilir, sessizce sonuç dönülmez.
+- `allocation.py`: `run_cbba(tasks, starts, capacity_s, env, mode="paper_compat") → Allocation(assignment, reversed, iterations, route_costs)`. Çıktı doğrudan `mission_events.send_assignment(..., reversed_flags=..., start=..., source="cbba")`'ya verilebilecek biçimde.
+- **Testler (`tests/test_allocation.py`):**
+  - h1, 2 İHA: çakışmasız (her görev en fazla bir İHA'da); kapasite büyükken her görev atanmış.
+  - Aynı girdi → aynı sonuç (deterministik).
+  - Tur sayısı makaledeki sınırın altında: `max{N_t, L_t·N_u}·D` [G §III]. Burada `L_t` görev sayısı anlamında; kapasitenin saniye olduğu durumda bu sınırın nasıl yorumlanacağı testte açıklanır.
+  - AC10_0000, 2 İHA × 1200 s: çalışıyor, çakışmasız; süresi ölçülüp nota yazılır.
+  - `swarm_core` içinde `mavsdk`/`gz` importu yok.
+  - `Allocation` → `build_assignment(..., source="cbba")` mesajı geçerli.
+
+**A1 bitti sayılma koşulu:** Beş commit testleriyle geçti; AC10_0000'da çakışmasız atama üretiliyor. K1 doğrulaması Choi PDF'ine bağlı ayrı bir maddedir.
+
+**Sonra (A1 dışında, ayrı plan):** `corrected` modu; A3'te makale ve sonuç dosyalarıyla karşılaştırma (C10); A6'da `cbba_mission.py` ile Gazebo uçuşu.
+
+**Açık konu:** T23'ü aynı girdide çalıştırıp sonucumuzu onunla karşılaştırmak en güçlü test olurdu. Ancak T23 eski bir kütüphane sürümüne (`extremityplanner`, eski `store` API) bağlı. Çalıştırılabilirliği **denenmedi**; A3 öncesinde ayrıca değerlendirilecek.
+
 ## C7. Deneyler ve İHA sayıları
 
 **Alınan kararlar** (kullanıcı, 24 Kasım 2026):
