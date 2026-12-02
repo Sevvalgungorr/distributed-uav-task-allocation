@@ -264,3 +264,42 @@ Hocanın "görevlerin akademik dayanağı" sorusu için görevleri CoverageTasks
 2. **Kaynaksız değer deney parametresi olamaz:** Kaynağı olmayan bir değer deney parametresi olarak kullanılmaz. Yalnızca test ayarı olarak kullanılabilir ve kodda "test ayarı" diye işaretlenir.
 3. **Eski kod silinmez:** Kullanılmayacak kod silinmez, legacy olarak işaretlenir.
 4. **Küçük, test edilmiş commit'ler:** Her parça test edilir ve ayrı commit edilir.
+
+## 15. Çalıştırma talimatı (2 Aralık 2026'da doğrulandı)
+
+### Bilinen tuzaklar
+- **Gazebo her zaman önce `source ~/PX4-Autopilot/build/px4_sitl_default/gz_env.sh` ile açılmalı.** Yoksa PX4'ün sensör eklentileri yüklenmiyor. Belirtisi PX4'te `Preflight Fail: No valid data from Accel/Gyro` ve `barometer missing`.
+- **`--gui-config` tam yolla verilmeli** (`~/suruiha/worlds/...`). Göreli yolla (`worlds/...`) XMLError verdi.
+- **Arkada kalmış Gazebo kontrolü:** `pgrep -af "gz sim"`. (`pgrep -a gz` Gazebo'yu göstermiyor.) Çıktı boş değilse önce `pkill -f "gz sim"`. Aynı anda iki Gazebo açıksa yeni pencere eski Gazebo'daki modelleri de gösterir.
+- **WSLg penceresi donarsa** (başlıkta "copy mode", `/mnt/shared_memory` yok, `/mnt/wslg/weston.log`'da `rdp_allocate_shared_memory ... Input/output error`): çözüm **bilgisayarı yeniden başlatmak**. `wsl --shutdown` yetmedi.
+- `pxh>` terminali Bash değildir; her adım ayrı bir Bash terminalinde çalıştırılır.
+
+### Büyük İHA ile tam başlatma sırası (tek İHA, Deneme A)
+Her terminal ayrı. Bir adım hazır olmadan sonrakine geçilmez.
+
+```bash
+# Terminal 0 — Gazebo (bizim dünyamız)
+pgrep -af "gz sim"                      # boş olmalı
+source ~/PX4-Autopilot/build/px4_sitl_default/gz_env.sh
+gz sim -r ~/suruiha/worlds/ac10_0000.sdf --gui-config ~/suruiha/worlds/ac10_0000.gui.config
+
+# Terminal 1 — büyütülmüş İHA'yı sahneye koy (Gazebo penceresi açıldıktan sonra)
+cd ~/suruiha && source .venv/bin/activate
+python -m swarm_viz.uav_model --count 1  # x500_vis_0 -> (0,0)
+
+# Terminal 2 — PX4, hazır modele bağlanır (.venv KAPALI)
+cd ~/PX4-Autopilot
+PX4_SYS_AUTOSTART=4001 PX4_GZ_MODEL_NAME=x500_vis_0 ./build/px4_sitl_default/bin/px4 -i 0
+
+# Terminal 3 — canlı çizim (iz; daire için --footprint)
+cd ~/suruiha && source .venv/bin/activate
+python -m swarm_viz.live_markers
+
+# Terminal 4 — görev uçuşu (PX4'te "Ready for takeoff" görüldükten sonra)
+cd ~/suruiha && source .venv/bin/activate
+python -m swarm_sim.fly_task ~/suruiha/scenarios/AC10_0000.json --tasks 1 2 3 4
+```
+
+- Dünya dosyası yoksa ya da senaryo değiştiyse: `python -m swarm_viz.make_world ~/suruiha/scenarios/AC10_0000.json`.
+- Büyük İHA istenmezse Terminal 1 atlanır; Terminal 2'de `PX4_GZ_MODEL_NAME=x500_vis_0` yerine `PX4_SIM_MODEL=gz_x500` yazılır.
+- 2 İHA için: `--count 2` (x500_vis_1 -> (0,3)), ikinci PX4 `PX4_GZ_MODEL_NAME=x500_vis_1 ... px4 -i 1`. Büyük modelle 2 İHA henüz denenmedi.
