@@ -16,7 +16,7 @@ from shapely.geometry import LineString
 
 from swarm_core.dataset import load_tasks
 from swarm_sim import fly_task
-from swarm_sim.fly_multi import DEFAULT_ASSIGNMENT, start_points
+from swarm_sim.fly_multi import DEFAULT_ASSIGNMENT, LEGACY_SPAWN_SPACING_M, start_points
 from swarm_sim.fly_task import LocalFrame, fly_mission, transit_waypoints
 from swarm_sim.separation import DT, separation_over_time
 from swarm_sim.mission_events import build_assignment
@@ -39,13 +39,16 @@ def _route(scen, start, ids):
 
 @pytest.fixture(scope="module")
 def routes(scen):
-    s1, s2 = start_points(SCENARIO, 2)
+    # A0.4.2 gerekçesi eski 3 m kalkış aralığıyla hesaplandı (LEGACY; A6.3'ten beri 11 m)
+    s1, s2 = start_points(SCENARIO, 2, spacing=LEGACY_SPAWN_SPACING_M)
     return _route(scen, s1, DEFAULT_ASSIGNMENT[1]), _route(scen, s2, DEFAULT_ASSIGNMENT[2]), s2
 
 
 # ---------- görev seçimi ----------
 def test_start_points_match_spawn():
-    assert start_points(SCENARIO, 2) == [(0.0, 0.0), (0.0, 3.0)]
+    """A6.3: varsayılan kalkış aralığı 11 m (params.SIM_START_SPACING_M; uav_model --spacing ile aynı)."""
+    assert start_points(SCENARIO, 2) == [(0.0, 0.0), (0.0, 11.0)]
+    assert start_points(SCENARIO, 2, spacing=LEGACY_SPAWN_SPACING_M) == [(0.0, 0.0), (0.0, 3.0)]
 
 
 def test_default_assignment_is_disjoint_and_valid():
@@ -90,7 +93,7 @@ def test_view_uses_start_and_draws_two_routes(scen, routes):
     _, r2, s2 = routes
     view = rt.MissionView()
     reqs = view.handle(build_assignment(DEFAULT_ASSIGNMENT, "manual", SCENARIO,
-                                        start=dict(zip(DEFAULT_ASSIGNMENT, start_points(SCENARIO, 2)))))
+                                        start=dict(zip(DEFAULT_ASSIGNMENT, start_points(SCENARIO, 2, spacing=LEGACY_SPAWN_SPACING_M)))))
     assert [r[:2] for r in reqs] == [("clear", None), ("route", 1), ("route", 2)]
     verts2 = reqs[2][2]
     first = min(verts2, key=lambda v: math.dist(v[:2], s2))

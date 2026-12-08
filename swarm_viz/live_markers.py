@@ -11,10 +11,11 @@ Veri:
   Atama uçuşun başında bir kez gönderilir; bu program fly_task'tan ÖNCE açılmalıdır.
 
 Çizilenler (her İHA için, İHA renginde):
-- Geçilen iz: zemine paralel ince şerit, İHA irtifasında; TRAIL_SPACING_M'de bir nokta
+- Geçilen iz: zemine paralel ince şerit; TRAIL_SPACING_M'de bir nokta. A6.3'ten beri zeminin hemen
+  üstünde (viz_config.TRAIL_Z_M), rota ile aynı yükseklikte: eğik kamerada irtifa kayması olmaz
 - (FOOTPRINT_ENABLED, varsayılan kapalı) İHA'nın altında zeminde 3 m çaplı tarama izi dairesi: ince kenar + çok
   saydam dolgu; dairenin dışında gidiş yönünü gösteren küçük ok (yavaşken gizlenir)
-- (ROUTE_ENABLED) Planlanan rota: iz yüksekliğinde, İHA renginde kesik şerit (ton: ROUTE_LIGHTEN) (swarm_viz/route.py)
+- (ROUTE_ENABLED) Planlanan rota: iz yüksekliğinde (zemin), İHA renginde kesik şerit (ton: ROUTE_LIGHTEN) (swarm_viz/route.py)
 - Aktif şerit (İHA renginde) ve biten şerit (yeşil): zeminde, gri şeridin üstünde
 İHA'nın kendisi büyütülmüş model olarak görünür (swarm_viz/uav_model.py).
 LEGACY (30 Kasım 2026): İHA üstündeki küre + çubuk artık çizilmiyor (uav_markers, kullanılmıyor).
@@ -200,7 +201,8 @@ async def render(client, state, velocity, show_footprint):
                 for m in footprint_markers(sid, x, y, *velocity.get(sid, (0.0, 0.0))):
                     await asyncio.to_thread(client.send, m)
             trail = trails.setdefault(sid, Trail())
-            if z >= cfg.TRAIL_MIN_ALT_M and trail.add(x, y, z):
+            # A6.3: iz zeminde (TRAIL_Z_M) çizilir; irtifa yalnızca "havada mı" kontrolünde kullanılır
+            if z >= cfg.TRAIL_MIN_ALT_M and trail.add(x, y, cfg.TRAIL_Z_M):
                 m = trail_marker(sid, trail)
                 if m is not None:
                     await asyncio.to_thread(client.send, m)

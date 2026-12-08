@@ -268,6 +268,7 @@ class AvoidingOffboard:
         self._velocity_cls, self._tag, self.enabled = velocity_cls, tag, enabled
         self.active = False
         self.activations = 0
+        self.on_change = None          # A6.3: on_change(active, p, alt) -> uçuş kaydı (flight_log)
 
     def __getattr__(self, name):                         # start, stop, set_position_ned, ...
         return getattr(self._offboard, name)
@@ -284,6 +285,8 @@ class AvoidingOffboard:
             if active:
                 self.activations += 1
             print(f"  {self._tag}Carpisma onleme {'BASLADI' if active else 'bitti; rotaya donuluyor'}")
+            if self.on_change is not None:
+                self.on_change(active, p, alt)
         return await self._offboard.set_velocity_ned(
             self._velocity_cls(vy, vx, sp.down_m_s, sp.yaw_deg))
 

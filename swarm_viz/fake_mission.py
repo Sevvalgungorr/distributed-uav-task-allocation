@@ -59,14 +59,18 @@ def schedule_two(scenario, assignment, speed=FAKE_SPEED_MS, transit=FAKE_TRANSIT
     return [heapq.heappop(out) for _ in range(len(out))]
 
 
-def run_two(scenario, assignment, starts, sender=None, sleep=time.sleep, source="manual", reversed_flags=None):
+def run_two(scenario, assignment, starts, sender=None, sleep=time.sleep, source="manual", reversed_flags=None,
+            obstacle_inflate_m=None):
     sender = sender or MissionEventSender()
     print(f"Atama gonderiliyor (tek mesaj, kaynak {source}): {assignment}, baslangiclar {starts} ({scenario})")
+    extra = {} if obstacle_inflate_m is None else {"obstacle_inflate_m": obstacle_inflate_m}
+    if obstacle_inflate_m is not None:
+        print(f"  engel guvenlik payi: {obstacle_inflate_m:.2f} m (rota buyutulmus engellerle cizilir)")
     if reversed_flags is None:
-        sender.send_assignment(assignment, source, scenario, start=starts)
+        sender.send_assignment(assignment, source, scenario, start=starts, **extra)
     else:
         print(f"  ters: {reversed_flags}")
-        sender.send_assignment(assignment, source, scenario, reversed_flags=reversed_flags, start=starts)
+        sender.send_assignment(assignment, source, scenario, reversed_flags=reversed_flags, start=starts, **extra)
     sleep(STEP_S)
     for uav in assignment:
         sender.send_event(uav, "takeoff")
@@ -103,9 +107,14 @@ def cli():
               f"{ {u: round(c, 1) for u, c in al.route_costs.items()} } s")
         from swarm_core.params import SIM_ALT_STEP_M
         dz = SIM_ALT_STEP_M if a.alt_step is None else a.alt_step
+        inflate = cbba_assign.flight_inflate_m(a.cbba)          # A6.3: corrected -> engel güvenlik payı
+        if inflate is not None:
+            print(cbba_assign.describe_inflation(
+                cbba_assign.inflation_report(a.scenario, al.assignment, starts, al.reversed, inflate), inflate))
         print("Mesafe kontrolu: " + cbba_assign.describe(
-            cbba_assign.safety_report(a.scenario, al.assignment, starts, al.reversed, dz=dz)))
-        run_two(a.scenario, al.assignment, starts, source="cbba", reversed_flags=al.reversed)
+            cbba_assign.safety_report(a.scenario, al.assignment, starts, al.reversed, dz=dz, inflate_m=inflate)))
+        run_two(a.scenario, al.assignment, starts, source="cbba", reversed_flags=al.reversed,
+                obstacle_inflate_m=inflate)
     elif a.two:
         from swarm_sim.fly_multi import DEFAULT_ASSIGNMENT, start_points
         starts = dict(zip(DEFAULT_ASSIGNMENT, start_points(a.scenario, len(DEFAULT_ASSIGNMENT))))

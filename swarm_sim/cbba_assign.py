@@ -4,18 +4,31 @@ fly_multi --cbba ve fake_mission --two --cbba bunu kullanır. MAVSDK import etme
 - Görev alt kümesi veri setindeki sırada verilir (CBBA'da görev indeksi eşitlik kuralını etkiler).
 - Kapasite varsayılanı D1: 2 İHA × 1200 s [G §V-A, PDF s. 6] (swarm_core/params.CAPACITY_D1_S).
 - Yön: Allocation.reversed True ise şerit veri setinin tersine uçulur (waypoints yer değiştirir).
+- Uçuştaki geçiş yolları (A6.3): corrected modda engeller params.OBSTACLE_INFLATE_M dışa büyütülerek
+  hesaplanır (flight_inflate_m). CBBA puanı ve paper_compat değişmez (%95 küçültme, T23).
 """
 
+import math
 from dataclasses import replace
 
 from swarm_core.allocation import run_cbba
 from swarm_core.dataset import load_boundary, load_obstacles, load_tasks
 from swarm_core.environment import Environment
-from swarm_core.params import CAPACITY_D1_S
+from swarm_core.params import CAPACITY_D1_S, OBSTACLE_INFLATE_M
 from swarm_sim import separation
 from swarm_viz import route as rt
 
 MODES = ("paper_compat", "corrected")
+
+
+def flight_inflate_m(mode):
+    """Uçuştaki geçiş yolları için engel büyütmesi (m): corrected -> OBSTACLE_INFLATE_M; diğerleri None (%95)."""
+    return OBSTACLE_INFLATE_M if mode == "corrected" else None
+
+
+def flight_environment(scenario_path, inflate_m=None):
+    """Uçuşta geçiş yollarını hesaplayan ortam: inflate_m None ise %95 küçültme (eski davranış)."""
+    return Environment(load_boundary(scenario_path), load_obstacles(scenario_path), obstacle_inflate_m=inflate_m)
 
 
 def plan_cbba(scenario_path, task_ids, starts, mode, capacity_s=CAPACITY_D1_S):
@@ -35,9 +48,12 @@ def oriented(task, rev):
     return replace(task, waypoints=list(reversed(task.waypoints))) if rev else task
 
 
-def planned_routes(scenario_path, assignment, starts, reversed_flags=None):
-    """{iha: rota köşeleri} — live_markers'ın çizdiği rotanın aynısı (swarm_viz.route)."""
-    scen = rt.Scenario(rt.resolve_scenario(str(scenario_path)))
+def planned_routes(scenario_path, assignment, starts, reversed_flags=None, inflate_m=None):
+    """{iha: rota köşeleri} — live_markers'ın çizdiği rotanın aynısı (swarm_viz.route).
+
+    inflate_m: uçuştaki engel büyütmesi (flight_inflate_m); None = %95 küçültme.
+    """
+    scen = rt.Scenario(rt.resolve_scenario(str(scenario_path)), inflate_m=inflate_m)
     out = {}
     for uav, ids in assignment.items():
         lanes = [(t, *scen.lanes[t]) for t in ids]
@@ -46,9 +62,26 @@ def planned_routes(scenario_path, assignment, starts, reversed_flags=None):
     return out
 
 
-def safety_report(scenario_path, assignment, starts, reversed_flags=None, dz=0.0):
+def route_length(points):
+    """Rota köşelerinin toplam yatay uzunluğu (m)."""
+    return sum(math.dist(a, b) for a, b in zip(points, points[1:]))
+
+
+def inflation_report(scenario_path, assignment, starts, reversed_flags=None, inflate_m=OBSTACLE_INFLATE_M):
+    """{iha: (%95 küçültmeli uzunluk, büyütülmüş engelli uzunluk)} — uçulan yol ne kadar uzuyor (A6.3)."""
+    base = planned_routes(scenario_path, assignment, starts, reversed_flags)
+    grown = planned_routes(scenario_path, assignment, starts, reversed_flags, inflate_m=inflate_m)
+    return {u: (route_length(base[u]), route_length(grown[u])) for u in base}
+
+
+def describe_inflation(rep, inflate_m=OBSTACLE_INFLATE_M):
+    parts = [f"IHA-{u}: {a:.1f} -> {b:.1f} m (+{b - a:.1f} m, %{100 * (b - a) / a:.1f})" for u, (a, b) in sorted(rep.items())]
+    return f"Engel guvenlik payi {inflate_m:.2f} m (Lozano-Perez 1983) ile rota uzunlugu: " + "; ".join(parts)
+
+
+def safety_report(scenario_path, assignment, starts, reversed_flags=None, dz=0.0, inflate_m=None):
     """İki İHA'lı atama için separation.check sonucu; dz = iki İHA arasındaki irtifa farkı (m)."""
-    r = planned_routes(scenario_path, assignment, starts, reversed_flags)
+    r = planned_routes(scenario_path, assignment, starts, reversed_flags, inflate_m=inflate_m)
     u1, u2 = sorted(r)
     return separation.check(r[u1], r[u2], dz=dz)
 

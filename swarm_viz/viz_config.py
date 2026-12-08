@@ -75,9 +75,14 @@ ARROW_MIN_SPEED_MS = 0.3          # bundan yavaşken (havada asılı / dururken)
 # Görselleştirme ayarları; atama ve olaylar A0.0.5 arayüzünden (mission_events) gelir.
 ROUTE_ENABLED = True              # komut satırında --route / --no-route
 # Rota iz yüksekliğinde (kullanıcı kararı, 2 Aralık 2026): eğik kamerada iz ile üst üste görünsün.
-# 2,5 m = PX4 varsayılan kalkış irtifası (get_takeoff_altitude ile okundu, CLAUDE.md Aşama 1);
-# fly_task bu irtifada uçar. PX4 kalkış irtifası değişirse burası da değişmeli.
-ROUTE_Z_M = 2.5
+# A6.3 (9 Aralık 2026, kullanıcı kararı): iz ve rota İHA irtifasında DEĞİL, ikisi de zeminin hemen
+# üstünde (TRAIL_Z_M) çizilir. Neden: 45° kamerada yüksekteki çizim kameradan uzağa kayar; 8 Aralık
+# uçuşunda 7,5 m'deki İHA-2 izi engel üstüne göre ort. 6,4 m kaymış göründü ve engelin üstünden
+# geçiyor sanıldı (gerçekte en fazla 0,5 m). Zeminde çizilince iz gri şeritlerin ve engel tabanlarının
+# tam üstüne düşer; kayma kalmaz.
+# LEGACY: eski değer ROUTE_Z_M = 2.5 (PX4 varsayılan kalkış irtifası) ve iz İHA irtifasında.
+TRAIL_Z_M = 0.10                  # zemin: şeritlerin (0,03 m) ve dairenin (0,05 m) üstü
+ROUTE_Z_M = TRAIL_Z_M
 ROUTE_ABOVE_TRAIL_M = 0.1         # izin biraz üstünde: iz üstüne gelince kesikler titreşmesin
 # İHA rengini beyaza doğru açar (0 = aynı renk, 1 = beyaz). 0,5 iken iki rota da beyaz göründü ve
 # ayırt edilemedi (fake_mission --two denemesi, 3 Aralık 2026). İzden ayrımı kesik desen sağlıyor.

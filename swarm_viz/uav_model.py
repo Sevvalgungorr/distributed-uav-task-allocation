@@ -31,6 +31,7 @@ from pathlib import Path
 from xml.etree import ElementTree as ET
 
 from swarm_viz import viz_config as cfg
+from swarm_core.params import SIM_START_SPACING_M
 
 PX4_MODELS = Path.home() / "PX4-Autopilot/Tools/simulation/gz/models"
 MODELS_DIR = Path(__file__).resolve().parent.parent / "models"
@@ -182,8 +183,9 @@ def running_world():
 def cli():
     p = argparse.ArgumentParser(description="Gorseli buyutulmus x500 kopyasini uretir ve Gazebo'ya koyar.")
     p.add_argument("--count", type=int, default=2, help="kac IHA (x500_vis_0, x500_vis_1, ...)")
-    p.add_argument("--spacing", type=float, default=3.0,
-                   help="IHA'lar arasi y mesafesi, m (mevcut 2 IHA denemesi: (0,0) ve (0,3); test ayari)")
+    p.add_argument("--spacing", type=float, default=SIM_START_SPACING_M,
+                   help="IHA'lar arasi y mesafesi, m (varsayilan params.SIM_START_SPACING_M = 11: (0,0) ve "
+                        "(0,11); bizim secimimiz, A6.3. Eski 8 Aralik denemesi: --spacing 3)")
     p.add_argument("--make-only", action="store_true", help="yalnizca SDF uret, Gazebo'ya koyma")
     args = p.parse_args()
 

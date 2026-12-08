@@ -47,3 +47,27 @@ AVOID_RADIUS_M = 5.5             # İHA başına güvenlik yarıçapı r; bileş
                                  #   (pay: PX4 hız takip hatası ve telemetri gecikmesi; A6.1 3,18 m/s gözlemi)
 AVOID_TIME_HORIZON_S = 10.0      # τ: bu süre içinde çarpışacak hızlar yasak
 AVOID_SYMMETRY_BREAK_RAD = 0.05  # kafa kafaya simetriyi kırmak için tercih edilen hızın sağa dönüşü (~2,9°)
+
+# --- Uçuşta engel güvenlik payı (A6.3, 9 Aralık 2026) ---
+# Yöntem: konfigürasyon uzayı [Lozano-Pérez, T. (1983). Spatial planning: A configuration space approach.
+# IEEE Trans. Computers, C-32(2), 108-120. DOI 10.1109/TC.1983.1676196]: İHA'yı bir nokta saymak için
+# engeller İHA'nın boyutu (+ takip hatası) kadar DIŞA büyütülür. Yalnızca corrected modda, yalnızca
+# UÇUŞTAKİ geçiş yollarında kullanılır; CBBA puanı ve paper_compat (%95 küçültme, T23) DEĞİŞMEZ.
+# Değerler akademik kaynaktan değil, model dosyası ve ölçümden gelir (deney parametresi değil):
+UAV_RADIUS_M = 0.386      # x500 yarıçapı: pervane merkezi sqrt(0,174² + 0,174²) = 0,246 m + pervane yarıçapı
+                          #   0,2792/2 = 0,140 m. Kaynak: ~/PX4-Autopilot/Tools/simulation/gz/models/
+                          #   x500_base/model.sdf (rotor_0..3 <pose>, rotor_*_collision <box><size>).
+                          #   Büyütülmüş görsel model (uav_model.py) fiziği değiştirmez.
+TRACK_ERROR_M = 0.53      # Ölçülen en büyük yatay takip hatası (planlanan rotaya uzaklık), 8 Aralık 2026
+                          #   iki İHA'lı CBBA+ORCA uçuşu, uçuş irtifasında, arm'dan sonraki ilk 40 s (kalkış
+                          #   bölgesinde ORCA + rotaya dönüş) hariç, 31.760 ölçüm: İHA-1 0,48 m, İHA-2 0,53 m
+                          #   (%95: 0,43 / 0,26 m). Yeniden üretim: python -m tools.flight_report
+                          #   docs/evidence/flight_2026-12-08 --ulog1 ... --ulog2 ... (report.txt).
+OBSTACLE_INFLATE_M = 0.92  # = UAV_RADIUS_M + TRACK_ERROR_M = 0,916 -> 0,92 m (yukarı yuvarlandı)
+
+# --- Kalkış noktaları (A6.3, 9 Aralık 2026) ---
+# BİZİM SEÇİMİMİZ (simülasyon güvenlik ayarı): iki İHA'nın kalkış noktaları arasındaki mesafe.
+# En az SIM_MIN_SEPARATION_M (10 m) olmalı (kullanıcı kararı). 11 m = ORCA bileşik yarıçapı
+# (2 × AVOID_RADIUS_M): görev başında ORCA İHA'ları "çarpışmış" görmez (8 Aralık uçuşunda 3 m aralıkla
+# görmüştü). Eski 3 m: fly_multi.LEGACY_SPAWN_SPACING_M.
+SIM_START_SPACING_M = 11.0

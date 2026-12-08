@@ -21,11 +21,25 @@ import math
 
 from extremitypathfinder import PolygonEnvironment
 from shapely.affinity import scale
-from shapely.geometry import LineString, Point, Polygon
+from shapely.geometry import LineString, MultiPolygon, Point, Polygon
+from shapely.ops import unary_union
 
 BOUNDARY_SCALE = 1.01   # [T23 main.py:71]
 OBSTACLE_SCALE = 0.95   # [T23 main.py:76], origin="centroid"
 SNAP_CLEARANCE_M = 1e-3  # Test ayarı: engel içinde kalan noktanın kenardan dışarı taşınma payı (snap_out)
+
+
+def inflated_obstacles(obstacles, inflate_m, boundary):
+    """Engelleri inflate_m dışa büyütür; değenleri birleştirir; alan sınırının içinde tutar (A6.3)."""
+    grown = unary_union([Polygon(o).buffer(inflate_m, join_style="mitre") for o in obstacles])
+    inner = boundary.buffer(-SNAP_CLEARANCE_M, join_style="mitre")
+    parts = grown.geoms if isinstance(grown, MultiPolygon) else [grown]
+    out = []
+    for part in parts:
+        clipped = Polygon(part.exterior).intersection(inner)          # iç boşluklar (delikler) atılır
+        pieces = clipped.geoms if isinstance(clipped, MultiPolygon) else [clipped]
+        out.extend(p for p in pieces if isinstance(p, Polygon) and not p.is_empty)
+    return out
 
 
 class NoPathError(ValueError):
@@ -35,11 +49,22 @@ class NoPathError(ValueError):
 class Environment:
     """Alan sınırı + engeller; iki nokta arasındaki engelden kaçınan en kısa yolu verir."""
 
-    def __init__(self, boundary, obstacles, boundary_scale=BOUNDARY_SCALE, obstacle_scale=OBSTACLE_SCALE):
+    def __init__(self, boundary, obstacles, boundary_scale=BOUNDARY_SCALE, obstacle_scale=OBSTACLE_SCALE,
+                 obstacle_inflate_m=None):
+        """obstacle_inflate_m: verilirse engeller %95 küçültülmez, bu kadar DIŞA büyütülür (A6.3).
+
+        Büyütme konfigürasyon uzayı yöntemidir [Lozano-Pérez 1983]: köşeler sivri ("mitre") kalır,
+        yani büyütülmüş şekil daire tabanlı tam Minkowski toplamını içerir (güvenli yönde).
+        Birbirine değen büyütülmüş engeller tek engelde birleşir (aradaki dar boşluk kapanır).
+        """
         self.boundary = scale(Polygon(boundary), xfact=boundary_scale, yfact=boundary_scale)  # origin="center"
-        self.obstacles = [
-            scale(Polygon(o), xfact=obstacle_scale, yfact=obstacle_scale, origin="centroid") for o in obstacles
-        ]
+        self.obstacle_inflate_m = obstacle_inflate_m
+        if obstacle_inflate_m is None:
+            self.obstacles = [
+                scale(Polygon(o), xfact=obstacle_scale, yfact=obstacle_scale, origin="centroid") for o in obstacles
+            ]
+        else:
+            self.obstacles = inflated_obstacles(obstacles, obstacle_inflate_m, self.boundary)
         self._env = PolygonEnvironment.from_shapely(self.boundary, self.obstacles or None, validate=True)
         self._cache = {}
 

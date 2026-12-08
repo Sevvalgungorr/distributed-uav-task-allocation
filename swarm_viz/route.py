@@ -114,10 +114,11 @@ def resolve_scenario(path_text):
 
 
 class Scenario:
-    def __init__(self, path):
+    def __init__(self, path, inflate_m=None):
+        """inflate_m: uçuştaki engel büyütmesi (A6.3, mesajdaki obstacle_inflate_m); None = %95 küçültme."""
         boundary = load_boundary(path)
         self.start = (min(x for x, _ in boundary), min(y for _, y in boundary))   # fly_task ile aynı
-        self.env = Environment(boundary, load_obstacles(path))
+        self.env = Environment(boundary, load_obstacles(path), obstacle_inflate_m=inflate_m)
         self.lanes = {t.task_id: (tuple(t.waypoints[0]), tuple(t.waypoints[1])) for t in load_tasks(path)}
 
 
@@ -161,7 +162,8 @@ class MissionView:
         if path is None:
             self.warnings.append(f"Senaryo dosyasi bulunamadi: {msg.get('scenario')!r}; rota cizilmedi.")
             return []
-        self.scenario = Scenario(path)
+        inflate = msg.get("obstacle_inflate_m")
+        self.scenario = Scenario(path, inflate_m=None if inflate is None else float(inflate))
         self.assignment = {int(u): [int(t) for t in ts] for u, ts in msg.get("assignment", {}).items()}
         self.lane_state = {}
         rev = {int(u): f for u, f in msg.get("reversed", {}).items()}

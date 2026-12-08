@@ -140,8 +140,12 @@ def test_climb_in_place_holds_position_and_waits_for_altitude():
     assert sent and all(x == (1.0, 2.0, -7.5) for x in sent)
 
 
-def test_fly_multi_warns_but_does_not_block(monkeypatch, alloc, capsys):
-    """A6.2: güvensiz plan artık uçuşu engellemez; uyarı yazılır ve bağlantıya geçilir (ORCA açık)."""
+def test_fly_multi_warns_but_does_not_block(monkeypatch, alloc, capsys, tmp_path):
+    """A6.2: güvensiz plan artık uçuşu engellemez; uyarı yazılır ve bağlantıya geçilir (ORCA açık).
+
+    Uyarıyı eski 3 m kalkış aralığı tetikler (A6.3'ten beri varsayılan 11 m ile bu 8 görev güvenli).
+    """
+    monkeypatch.setattr(fly_multi, "SPAWN_SPACING_M", fly_multi.LEGACY_SPAWN_SPACING_M)
     class Reached(Exception):
         pass
 
@@ -152,7 +156,7 @@ def test_fly_multi_warns_but_does_not_block(monkeypatch, alloc, capsys):
     lists = [alloc.assignment[1], alloc.assignment[2]]
     revs = [alloc.reversed[1], alloc.reversed[2]]
     with pytest.raises(Reached):                                         # bağlantı aşamasına ulaştı
-        asyncio.run(fly_multi.main(SCENARIO, lists, "cbba", revs))
+        asyncio.run(fly_multi.main(SCENARIO, lists, "cbba", revs, log_root=tmp_path))
     out = capsys.readouterr().out
     assert "UYARI" in out and "ORCA carpisma onleme devrede" in out and "irtifa farki 5.0 m" in out
     assert "ucus baslatilmadi" not in out

@@ -23,7 +23,8 @@ TASK_EVENTS = ("task_started", "task_finished")
 STATUS_EVENTS = ("takeoff", "landed")
 
 
-def build_assignment(assignment, source, scenario, reversed_flags=None, now=None, start=None):
+def build_assignment(assignment, source, scenario, reversed_flags=None, now=None, start=None,
+                     obstacle_inflate_m=None):
     """`assignment` mesajını sözlük olarak oluşturur (ağa göndermeden).
 
     assignment: {iha_id: [görev_id, ...]} (uçuş sırasıyla)
@@ -31,6 +32,8 @@ def build_assignment(assignment, source, scenario, reversed_flags=None, now=None
     reversed_flags: isteğe bağlı {iha_id: [bool, ...]}; her liste ilgili görev listesiyle aynı uzunlukta
     start: isteğe bağlı {iha_id: (x, y)}; İHA'nın başlangıç noktası, veri seti metresi (A0.4.2).
            Verilmezse alıcı alanın sol alt köşesini kullanır (fly_task ile aynı).
+    obstacle_inflate_m: isteğe bağlı; uçuştaki geçiş yolları engeller bu kadar dışa büyütülerek
+           hesaplandıysa (A6.3) alıcı rotayı da aynı ortamla çizer. Verilmezse %95 küçültme.
     """
     if source not in ASSIGNMENT_SOURCES:
         raise ValueError(f"Bilinmeyen atama kaynagi: {source!r} (izin verilenler: {ASSIGNMENT_SOURCES})")
@@ -54,6 +57,11 @@ def build_assignment(assignment, source, scenario, reversed_flags=None, now=None
             if len(point) != 2:
                 raise ValueError(f"IHA {uav}: start (x, y) olmali")
         message["start"] = {str(uav): [float(point[0]), float(point[1])] for uav, point in start.items()}
+
+    if obstacle_inflate_m is not None:
+        if obstacle_inflate_m < 0:
+            raise ValueError("obstacle_inflate_m negatif olamaz")
+        message["obstacle_inflate_m"] = float(obstacle_inflate_m)
 
     return message
 
@@ -94,8 +102,9 @@ class MissionEventSender:
         except OSError:
             pass  # Dinleyen yok ya da ağ hatası: görselleştirme isteğe bağlıdır.
 
-    def send_assignment(self, assignment, source, scenario, reversed_flags=None, start=None):
-        self._send(build_assignment(assignment, source, scenario, reversed_flags, start=start))
+    def send_assignment(self, assignment, source, scenario, reversed_flags=None, start=None, obstacle_inflate_m=None):
+        self._send(build_assignment(assignment, source, scenario, reversed_flags, start=start,
+                                    obstacle_inflate_m=obstacle_inflate_m))
 
     def send_event(self, uav, event, task=None):
         self._send(build_event(uav, event, task))

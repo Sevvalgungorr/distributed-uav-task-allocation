@@ -23,3 +23,5 @@ worlds/*.sdf
 worlds/*.gui.config
 # Uretilen buyutulmus IHA modeli (swarm_viz/uav_model.py ile yeniden uretilir)
 models/
+# Ucus kayitlari (swarm_sim/flight_log.py; buyuk ve makineye ozel)
+logs/
