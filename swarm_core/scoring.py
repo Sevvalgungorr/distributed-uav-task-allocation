@@ -1,7 +1,14 @@
 """CBBA puanlama: yol süresi, rota maliyeti (kapasite), zamana göre indirimli puan, şerit yönü (A1.2).
 
-Plan: docs/cbba_plan.md C3, C6.1 (A1.2). Yalnızca `paper_compat` modu (K14): yazarların makale
-dönemi kodunu [T23 = trajallocpy commit 13b7bb3, task_allocation/CBBA.py] olduğu gibi uygular.
+Plan: docs/cbba_plan.md C3, C6.1 (A1.2). İki mod (K14):
+  paper_compat: yazarların makale dönemi kodu [T23 = trajallocpy commit 13b7bb3,
+                task_allocation/CBBA.py] olduğu gibi; aşağıdaki (a)–(f).
+  corrected:    makale metni [G Eq. 6, 8]:
+                - eklenen şeridin İKİ yönü de denenir, puanı büyük olan seçilir; n = 0 dahil
+                  (eşitlikte verilen yön kalır) [G Eq. 8] — (b), (c) düzeltilir;
+                - sonraki ayak SEÇİLEN yönün çıkışından hesaplanır;
+                - depoya dönüş terimi iki tarafta da YOK [G Eq. 6: S = Σ_j λ^τ_j c̄_j] — (d) düzeltilir;
+                - τ yalnızca geçiş süresi: K2 kararı ("kod esas") iki modda da geçerli — (a) aynı.
 
 Kısaltmalar: [G] Grøntved vd. 2023; [T23 satır] = task_allocation/CBBA.py satırı.
 
@@ -31,7 +38,7 @@ from functools import lru_cache
 from swarm_core.motion import ramp_time
 from swarm_core.params import A_MAX_MS2, LAMBDA, REWARD, V_MAX_MS
 
-MODES = ("paper_compat",)
+MODES = ("paper_compat", "corrected")
 
 
 class Scorer:
@@ -39,7 +46,7 @@ class Scorer:
 
     def __init__(self, env, mode="paper_compat", lam=LAMBDA, reward=REWARD, v_max=V_MAX_MS, a_max=A_MAX_MS2):
         if mode not in MODES:
-            raise NotImplementedError(f"mod {mode!r} henuz yok (A1 yalnizca {MODES}; 'corrected' sonra, K14)")
+            raise ValueError(f"bilinmeyen mod {mode!r}; {MODES}")
         self.env, self.mode = env, mode
         self.lam, self.reward, self.v_max, self.a_max = lam, reward, v_max, a_max
         self._travel = lru_cache(maxsize=None)(self._travel_uncached)   # [T23 139: @cache]
@@ -102,11 +109,27 @@ class Scorer:
         to_start, to_end = self.travel_time(point, lane[0]), self.travel_time(point, lane[1])
         return (to_end, True) if to_start > to_end else (to_start, False)
 
+    def insertion_options(self, start, lanes, lane, n):
+        """corrected: `lane` n. sıraya iki yönüyle eklenince [(S, False), (S_ters, True)]  [G Eq. 6, 8].
+
+        Verilen yön önce gelir. S, yolun tamamı seçilen yönle hesaplanmış puanıdır (depo terimi yok).
+        """
+        out = []
+        for rev in (False, True):
+            temp = list(lanes)
+            temp.insert(n, (lane[1], lane[0]) if rev else lane)
+            out.append((self.path_reward(start, temp), rev))
+        return out
+
     def reward_with_task(self, start, lanes, lane, n):
         """Görev `lane`, yolun n. sırasına eklenince puan ve yön: (S, ters_mi)  [G Eq. 8]; [T23 181-219].
 
         Marjinal puan (A1.3) = bu değer − path_reward(start, lanes)  [G Eq. 1, 8]; [T23 227-246].
+        corrected: iki yönün büyüğü; ters yalnızca KESİNLİKLE büyükse.
         """
+        if self.mode == "corrected":
+            (s_fwd, _), (s_rev, _) = self.insertion_options(start, lanes, lane, n)
+            return (s_rev, True) if s_rev > s_fwd else (s_fwd, False)
         temp = list(lanes)
         temp.insert(n, lane)
         is_reversed = False

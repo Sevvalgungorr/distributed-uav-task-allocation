@@ -59,8 +59,8 @@ def test_travel_time_uses_obstacle_avoiding_path():
 
 
 def test_unknown_mode_rejected(sc):
-    with pytest.raises(NotImplementedError):
-        Scorer(sc.env, mode="corrected")
+    with pytest.raises(ValueError):
+        Scorer(sc.env, mode="baska")
 
 
 # ---------- puan: S = Σ λ^τ (G Eq. 6, T23 159-167) ----------
@@ -161,3 +161,52 @@ def test_h1_zero_length_task_from_dataset():
     lane = tuple(map(tuple, zero[0].waypoints))
     assert sc.path_cost((0.0, 0.0), [lane]) > 0
     assert sc.reward_with_task((0.0, 0.0), [], lane, 0)[0] > 0
+
+
+# ---------- corrected: G Eq. 6, 8 (iki yön, n = 0 dahil; depo terimi yok) ----------
+@pytest.fixture(scope="module")
+def cc(sc):
+    return Scorer(sc.env, mode="corrected")
+
+
+def test_corrected_chooses_direction_at_start(sc, cc):
+    """Boş yol, A kayıtlı olarak ters (giriş (20,20), çıkış (20,0)), n = 0:
+    paper_compat yön seçmez: 0,95^τ(28,2843) + depo 0,95^(12,4281 + 9,6667) = 0,52863 + 0,32196 = 0,85059
+    corrected:  kayıtlı yön 0,95^12,4281 = 0,52863;  ters (giriş (20,0)) 0,95^9,6667 = 0,60906 -> ters
+    """
+    a_rev = (A[1], A[0])
+    s, rev = sc.reward_with_task(D, [], a_rev, 0)
+    assert rev is False and s == pytest.approx(0.85059, abs=1e-5)
+    s, rev = cc.reward_with_task(D, [], a_rev, 0)
+    assert rev is True and s == pytest.approx(0.60906, abs=1e-5)
+
+
+def test_corrected_next_leg_from_chosen_exit_and_no_depot_term(cc):
+    """[A] yoluna C, n = 1: ters seçilir (giriş (15,5, 20), 4,5 m);
+    S = 0,95^9,6667 + 0,95^(9,6667 + 4,2426) = 0,60906 + 0,48995 = 1,09901 (depo terimi yok;
+    paper_compat'ta 1,37155)."""
+    s, rev = cc.reward_with_task(D, [A], C, 1)
+    assert rev is True and s == pytest.approx(1.09901, abs=1e-5)
+
+
+def test_corrected_middle_insertion_uses_chosen_exit(cc):
+    """[A, B] yoluna C, n = 1 (A ile B arasına). Seçilen yönün ÇIKIŞI sonraki ayağı belirler:
+        C ileri: A.çıkış (20,20) -> C.giriş (0,20) 20 m τ 9,6667;  C.çıkış (15,5, 20) -> B.giriş (20, 24,5)
+                 sqrt(4,5² + 4,5²) = 6,3640 m < 9 -> τ = sqrt(4·6,3640) = 5,0454
+                 τ: 9,6667 | 19,3333 | 24,3787   S = 0,60906 + 0,37096 + 0,28637 = 1,26639
+        C ters:  A.çıkış -> (15,5, 20) 4,5 m τ 4,2426;  C'nin çıkışı (0,20) -> B.giriş (20, 24,5)
+                 sqrt(20² + 4,5²) = 20,5 m τ 9,8333
+                 τ: 9,6667 | 13,9093 | 23,7426   S = 0,60906 + 0,48995 + 0,29587 = 1,39488
+        -> ters (1,39488 > 1,26639)
+    """
+    opts = cc.insertion_options(D, [A, B], C, 1)
+    assert opts[0][0] == pytest.approx(1.26639, abs=1e-5) and opts[0][1] is False
+    assert opts[1][0] == pytest.approx(1.39488, abs=1e-5) and opts[1][1] is True
+    s, rev = cc.reward_with_task(D, [A, B], C, 1)
+    assert rev is True and s == pytest.approx(1.39488, abs=1e-5)
+
+
+def test_corrected_tie_keeps_given_direction(cc):
+    # (10,0)-(0,10) şeridinin iki ucu da depoya 10 m: puanlar eşit -> verilen yön kalır
+    s, rev = cc.reward_with_task(D, [], ((10.0, 0.0), (0.0, 10.0)), 0)
+    assert rev is False

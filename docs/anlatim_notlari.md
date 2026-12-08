@@ -289,3 +289,14 @@ Yeni özellikler eklendikçe bu dosyanın sonuna yazılır.
   - **2. tur:** İHA-1, A görevine İHA-0'dan yüksek teklif veriyor (0,931 > 0,749) ve A'yı alıyor.
   - **3. tur:** Kimse görev değiştirmiyor. Sonuçta İHA-0 C'yi, İHA-1 A'yı alıyor ve iki İHA'nın listeleri aynı.
 - **Hocaya nasıl anlatırım:** "Merkezde karar veren biri yok. Her İHA yalnızca komşularından gelen bilgiyle Choi'nin tablosundaki kuralları uyguluyor ve birkaç turda herkes aynı atamada buluşuyor. Yazarların kodunun tablodan ayrıldığı dört yeri tek tek belgeledim."
+
+### 5.7 Düzeltilmiş modun puan hesabı (8 Aralık 2026)
+- **Ne değişti:** Düzeltilmiş modda İHA, bir şeridi rotasına eklerken şeridin iki yönünü de deniyor ve puanı yüksek olanı seçiyor. Bu, rotanın başına ekleme için de geçerli. Sonraki ayak, seçilen yönün çıkış ucundan hesaplanıyor. Depoya dönüş terimi artık puanın iki tarafında da yok; makaledeki puan tanımında (Eq. 6) böyle bir terim yok.
+- **0,851 teklifi:** A1.4'te düzeltilmiş modda İHA-1, A şeridini önceki turda ters çevirmişti. Rotanın başına eklerken yön seçilmediği için şeride uzak uçtan giriyordu. Teklif, uzak uçtan girişin puanı ile depo teriminin toplamıydı: 0,52863 + 0,32196 = 0,85059. Şimdi iki yön de deneniyor:
+  - kayıtlı (ters) yön: 0,95^12,4281 = 0,52863
+  - diğer yön: 0,95^9,6667 = 0,60906 → seçiliyor
+  - Teklif 0,60906 oluyor; depo terimi yok.
+
+  Bu hesap testte yorum olarak yazılı.
+- **İki İHA örneği yeniden:** Makaleyle karşılaştırma modunda İHA-0 C'yi, İHA-1 A'yı alıyor. Düzeltilmiş modda tersi oluyor (İHA-0 A'yı, İHA-1 C'yi alıyor), çünkü depo terimi olmadan iki görevin ilk teklifi eşit çıkıyor ve eşitlikte küçük numaralı görev önce seçiliyor.
+- **K19-1:** Yazarların kodunda İHA'lar zaman damgası listesini kopyalamadan gönderiyor. Makaleyle karşılaştırma modu bunu aynen yapıyor; düzeltilmiş mod kopya gönderiyor.

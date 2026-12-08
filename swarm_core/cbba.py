@@ -4,8 +4,7 @@ Plan: docs/cbba_plan.md C2, C6.1 (A1.3, A1.4). İki mod (K14):
   paper_compat: yazarların makale dönemi kodu [T23 = trajallocpy commit 13b7bb3,
                 task_allocation/CBBA.py] olduğu gibi.
   corrected:    makale metni ve Choi 2009 Tablo I'e göre; farklar aşağıdaki tablolarda.
-                NOT: scoring.py'deki puan formülleri (K2, K14a/b) henüz yalnızca paper_compat;
-                corrected modda ajan düzeyindeki (a), (b), (f) ile uzlaşma kuralları ayrıldı.
+                Puan formülleri de iki modlu (scoring.py); ajan ve Scorer aynı modda olmalı.
 
 Kısaltmalar: [G] Grøntved vd. 2023; [Choi] Choi, Brunet, How 2009; [T23 satır] = CBBA.py satırı.
 
@@ -77,6 +76,8 @@ class CbbaAgent:
         """
         if mode not in MODES:
             raise ValueError(f"bilinmeyen mod {mode!r}; {MODES}")
+        if scorer.mode != mode:
+            raise ValueError(f"ajan modu {mode!r}, Scorer modu {scorer.mode!r}: ayni olmali")
         self.mode = mode
         self.paper = mode == "paper_compat"
         self.id = agent_id
@@ -133,9 +134,16 @@ class CbbaAgent:
             if j in self.bundle or self.removal_list[j] > self.omega:  # (e) [T23 238-239]
                 continue                                               # c = 0
             for n in range(len(self.path) + 1):
-                s_pj, rev = self.scorer.reward_with_task(self.start, lanes, self.lane(j), n)
-                if not self.paper and not self._fits(lanes, j, n, rev):     # (b) corrected
-                    continue
+                if self.paper:
+                    s_pj, rev = self.scorer.reward_with_task(self.start, lanes, self.lane(j), n)
+                else:                           # corrected: kapasiteye sığan yönlerin en iyisi (b) [G Eq. 8]
+                    fits = [(s, r) for s, r in self.scorer.insertion_options(self.start, lanes, self.lane(j), n)
+                            if self._fits(lanes, j, n, r)]
+                    if not fits:
+                        continue
+                    s_pj, rev = fits[0]
+                    if len(fits) == 2 and fits[1][0] > s_pj:        # ters yalnızca kesinlikle büyükse
+                        s_pj, rev = fits[1]
                 c_ijn = s_pj - s_p
                 if c[j] <= c_ijn:                                      # (c) [T23 245]
                     c[j], best_pos[j], reverse[j] = c_ijn, n, rev
@@ -167,8 +175,14 @@ class CbbaAgent:
 
     # ---------- uzlaşma (A1.4) ----------
     def message(self):
-        """Komşulara gönderilen (y, z, s)  [Choi §IV-B; T23 101-102]. Kopya döner (K19, A1.5)."""
-        return list(self.y), list(self.z), dict(self.timestamps)
+        """Komşulara gönderilen (y, z, s)  [Choi §IV-B; T23 101-102].
+
+        y, z her zaman kopya (T23: .tolist()). Zaman damgası sözlüğü:
+          paper_compat: KOPYALANMADAN gönderilir (K19-1, gözlemlenen T23 davranışı [T23 102]);
+                        aynı turda önce uzlaşan İHA'nın damgaları alıcıya güncellenmiş haliyle ulaşır.
+          corrected:    kopya; alıcı gönderildiği andaki damgaları görür [Choi Eq. 5].
+        """
+        return list(self.y), list(self.z), (self.timestamps if self.paper else dict(self.timestamps))
 
     def decide(self, j, k, y_kj, z_kj, s_k):
         """Choi 2009 Tablo I: k'den gelen j bilgisi için (satır no, eylem)  [T23 290-436]."""

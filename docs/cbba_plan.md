@@ -771,7 +771,7 @@ A0 harita / Gazebo işaretçileri      → aynı kod; panelde "CBBA"
 
 **A1.3 ek — `corrected` modda demet oluşturma (kullanıcı isteği, 8 Aralık 2026)**
 
-`CbbaAgent(..., mode="corrected")`. Puan formülleri (`scoring.py`, K2, K14a/b) henüz yalnızca `paper_compat`; `corrected` modda ajan düzeyindeki davranışlar ayrıldı.
+`CbbaAgent(..., mode="corrected")`. **Puan da iki modlu (8 Aralık 2026, kullanıcı isteği):** `Scorer(env, mode="corrected")` [G Eq. 6, 8]: eklenen şeridin iki yönü de denenir (n = 0 dahil, eşitlikte verilen yön), sonraki ayak seçilen yönün çıkışından, depo dönüş terimi iki tarafta da yok (K14a, K14b düzeltildi). τ yalnızca geçiş süresi: K2 kararı iki modda geçerli. `corrected` ajanda kapasite, sığan (yer, yön) çiftleri arasından en iyisini seçerek uygulanır. Ajan ve `Scorer` aynı modda olmalı.
 
 | | paper_compat (T23) | corrected | Kaynak / durum |
 |---|---|---|---|
@@ -801,7 +801,7 @@ A0 harita / Gazebo işaretçileri      → aynı kod; panelde "CBBA"
 - `message()` kopya döner. T23'te zaman damgası sözlüğü kopyalanmadan gönderiliyor; etkisi A1.5'te ele alınacak (K19).
 
 **A1.5 — `network.py` + `allocation.py`** (commit 5)
-- **K19 (A1.5'te karar):** T23 ağ döngüsünde iki gözlemlenen ayrıntı:
+- **K19 (karar 8 Aralık 2026, K18 ile aynı):** `paper_compat` aşağıdaki iki gözlemlenen davranışı aynen taklit eder, `corrected` doğrusunu yapar (1: kopya gönderilir [Choi Eq. 5]; 2: her İHA kendi komşu bilgisine bakar). T23 ağ döngüsünde iki gözlemlenen ayrıntı:
   1. `send_message()` zaman damgası sözlüğünü kopyalamadan gönderiyor [T23 CBBA.py:102]; aynı turda önce uzlaşan İHA'nın damgaları, sonra uzlaşan İHA'ya güncellenmiş haliyle ulaşıyor.
   2. Uzlaşma döngüsündeki `if Y is not None` önceki döngüden kalan son İHA'nın `Y`'sini kullanıyor [T23 Experiment.py:134-137]; tam bağlı ağda etkisi yok, kesintili ağda (A5) var.
 - `network.py`: senkron turlar, tam bağlı ağ [T23 Experiment.py:102-157; K6]. Her tur: herkes demet oluşturur → mesajlar toplanır → herkes alır → herkes uzlaşır. Bütün İHA'lar yakınsayınca durur. Paket kaybı ve İHA düşmesi A5'te eklenir; arayüzde yeri bırakılır.

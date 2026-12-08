@@ -39,14 +39,24 @@ A = ((20.0, 0.0), (20.0, 20.0))
 C = ((0.0, 20.0), (15.5, 20.0))
 
 
+SQUARE = [(-10.0, -10.0), (40.0, -10.0), (40.0, 40.0), (-10.0, 40.0)]
+_SCORERS = {}
+
+
+def scorer_for(mode):
+    if mode not in _SCORERS:
+        _SCORERS[mode] = Scorer(Environment(SQUARE, []), mode)
+    return _SCORERS[mode]
+
+
 @pytest.fixture(scope="module")
 def scorer():
-    square = [(-10.0, -10.0), (40.0, -10.0), (40.0, 40.0), (-10.0, 40.0)]
-    return Scorer(Environment(square, []))
+    return scorer_for("paper_compat")
 
 
 def agent(scorer, lanes=(A, C), capacity=1e9, agent_id=0, n_agents=1, mode="paper_compat"):
-    return CbbaAgent(agent_id, D, list(lanes), capacity, scorer, n_agents, mode=mode)
+    """Ajan ve Scorer aynı modda olmalı; corrected istenirse corrected Scorer kullanılır."""
+    return CbbaAgent(agent_id, D, list(lanes), capacity, scorer_for(mode), n_agents, mode=mode)
 
 
 # ---------- başlangıç durumu ----------
@@ -156,7 +166,12 @@ def test_equal_bids_pick_smallest_task_index(scorer):
 # ---------- corrected mod: demet oluşturma ----------
 def test_unknown_mode_rejected(scorer):
     with pytest.raises(ValueError):
-        agent(scorer, mode="baska")
+        CbbaAgent(0, D, [A], 1e9, scorer, 1, mode="baska")
+
+
+def test_agent_and_scorer_mode_must_match(scorer):
+    with pytest.raises(ValueError):
+        CbbaAgent(0, D, [A], 1e9, scorer, 1, mode="corrected")
 
 
 def test_corrected_initial_winners_are_none(scorer):
@@ -165,16 +180,19 @@ def test_corrected_initial_winners_are_none(scorer):
 
 
 def test_corrected_capacity_checked_after_adding(scorer):
-    """(b) corrected: eklendikten SONRAKİ rota süresi kapasiteyi aşıyorsa görev eklenmez.
+    """(b) corrected: eklendikten SONRAKİ rota süresi kapasiteyi aşıyorsa görev o yere/yöne eklenmez.
 
     Kapasite 30 s:
-      1. tur:  [C] maliyeti 29,2677 <= 30  -> uygun
+      1. tur:  [C] maliyeti 29,2677 <= 30  -> uygun (C ters: 11,4344 + 8,1667 + 9,6667 = 29,2678, aynı)
                [A] maliyeti τ(D->A.giriş) 9,6667 + şerit 9,6667 + A.çıkış->D τ(28,2843) 12,4281
-                   = 31,7615 > 30          -> uygun değil      => C eklenir
+                   = 31,7615 > 30 (A ters de 12,4281 + 9,6667 + 9,6667 = 31,7615) -> uygun değil
+               (puanlar eşit, c_A = c_C = 0,95^9,6667 = 0,60906; ama A sığmadığı için c_A = 0) => C
       2. tur:  A, n = 0 ([A, C]): 9,6667 + 9,6667 + τ(A.çıkış->C.giriş, 20 m) 9,6667
                                   + şerit C 8,1667 + C.çıkış->D 11,4344        = 48,6011 > 30
+               A, n = 0 ters:     12,4281 + 9,6667 + τ(28,2843) 12,4281 + 8,1667 + 11,4344 = 54,1240 > 30
                A, n = 1 ters ([C, A']): 9,6667 + τ(C.çıkış->A.çıkış, 4,5 m) 4,2426
                                   + 8,1667 + 9,6667 + A.giriş (20,0)->D τ(20) 9,6667 = 41,4094 > 30
+               A, n = 1:          9,6667 + 8,1667 + τ(20,5) 9,8333 + 9,6667 + 12,4281 = 49,7614 > 30
                => A eklenmez; sonuç [C], 29,2677 s (paper_compat'ta [C, A], 49,7614 s)
     Kapasite 29 s: [C] 29,2677 > 29 ve [A] 31,7615 > 29 -> hiçbir görev eklenmez.
     """
@@ -196,12 +214,43 @@ def test_corrected_zero_capacity_adds_nothing(scorer):
 
 
 def test_corrected_reverse_really_flips(scorer):
-    """(f) corrected: A'nın ilk 'ters' kararı uçları GERÇEKTEN değiştirir (paper_compat'ta değiştirmez)."""
+    """(f) corrected: ilk 'ters' kararı uçları GERÇEKTEN değiştirir (paper_compat'ta değiştirmez).
+
+    corrected puanla (depo terimi yok, G Eq. 6): 1. tur c_A = c_C = 0,95^9,6667 = 0,60906 -> eşit,
+    küçük indeks A. 2. tur, yol [A]: C, n = 1: A.çıkış (20,20)'den C'nin yakın ucu çıkış (4,5 m) ->
+    ters; c_C = 0,95^(9,6667 + 4,2426) = 0,48995 (n = 0: 0,95^19,5 = 0,36763). Yol [A, C'].
+    """
     a = agent(scorer, mode="corrected")
     a.build_bundle()
-    assert a.path == [1, 0] and a.reverse_calls == [1, 0]
-    assert a.lane(0) == (A[1], A[0])
+    assert a.path == [0, 1] and a.reverse_calls == [0, 1]
+    assert a.lane(1) == (C[1], C[0])
     assert a.path_reversed() == [False, True]
+    assert a.y[0] == pytest.approx(0.60906, abs=1e-5) and a.y[1] == pytest.approx(0.48995, abs=1e-5)
+
+
+def test_corrected_uses_previous_reversal_and_chooses_entry(scorer):
+    """A1.4'teki 0,851 teklifinin düzeltilmiş hesabı.
+
+    Durum: İHA, A'yı önceki turda gerçekten ters çevirmiş (giriş (20,20), çıkış (20,0)); yol boş.
+    paper_compat (A1.4'te corrected'ın da kullandığı hesap): n = 0'da yön seçilmez, giriş (20,20):
+        0,95^τ(28,2843) + depo terimi 0,95^(12,4281 + τ(20)) = 0,52863 + 0,32196 = 0,85059
+    corrected: İHA'nın kayıtlı yönü (giriş (20,20)) ve tersi (giriş (20,0)) ikisi de denenir:
+        kayıtlı yön: 0,95^12,4281 = 0,52863
+        ters:        0,95^9,6667  = 0,60906   -> ters seçilir (yani veri setindeki yöne dönülür)
+        depo terimi yok (G Eq. 6)            => c_A = 0,60906
+    Eklenince A ikinci kez çevrilir: kayıtlı yön veri setindeki yöne döner, uçulacak yön "ters değil".
+    """
+    a = agent(scorer, mode="corrected")
+    a._reverse(0)
+    assert a.lane(0) == (A[1], A[0])
+    best_pos, c, rev = a.bids()
+    assert c[0] == pytest.approx(0.60906, abs=1e-5) and rev[0] is True and best_pos[0] == 0
+    a.y[1] = 10.0                                # C başkasında: yalnızca A eklensin
+    a.build_bundle()
+    assert a.path == [0] and a.lane(0) == A and a.path_reversed() == [False]
+    p = agent(scorer)                            # aynı durum, paper_compat
+    p.reverse_calls[0] = 2                       # K18: ancak 2. çağrıdan sonra uçlar çevrik
+    assert p.bids()[1][0] == pytest.approx(0.85059, abs=1e-5)
 
 
 # ======================================================================
@@ -213,7 +262,7 @@ I, K, M, N = 1, 2, 0, 3
 
 
 def receiver(scorer, z_ij, y_ij, mode="paper_compat", agent_id=I, s_i=None):
-    a = CbbaAgent(agent_id, D, [A], 1e9, scorer, 4, mode=mode)
+    a = CbbaAgent(agent_id, D, [A], 1e9, scorer_for(mode), 4, mode=mode)
     a.z[0], a.y[0] = z_ij, y_ij
     a.timestamps = {0: 5, 1: 5, 2: 5, 3: 5, **(s_i or {})}
     return a
@@ -361,12 +410,17 @@ def test_two_agents_resolve_conflict(scorer, mode):
     Tur 3: kimse görev eklemez (İHA-0'ın A teklifi < 0,93103); iki İHA da yakınsar.
     Sonuç: İHA-0 -> [C], İHA-1 -> [A]; iki İHA'nın y, z listeleri aynı.
 
-    corrected modda tek fark y_A: İHA-1 tur 1'de A'yı GERÇEKTEN ters çevirdi (f) ve bu yön kalıcı;
-    tur 2'de A boş yolun başına (n = 0) eklenince puan hesabı yön seçmiyor (K14a, scoring.py henüz
-    paper_compat). Giriş (20, 20), çıkış (20, 0):
-        c_A = 0,95^τ(28,2843) + 0,95^(12,4281 + τ(20)) = 0,95^12,4281 + 0,95^22,0948
-            = 0,52863 + 0,32196 = 0,85059
-    (puanın corrected sürümünde n = 0'da da yön seçilecek; A1 sonrası.)
+    corrected (puan G Eq. 6, 8: iki yön, depo terimi yok):
+    Tur 1: c_A = c_C = 0,95^9,6667 = 0,60906 (eşit -> küçük indeks A önce); sonra C, n = 1, ters:
+           c_C = 0,95^13,9093 = 0,48995. Demet [A, C'] ikisinde de. Uzlaşma: eşit teklif, İHA-0 kazanır;
+           İHA-1'de n̄ = 0 -> A, C çıkar; removal_list[A] = 1.
+    Tur 2: İHA-1 boş yoldan: c_A = 0,60906, y_A = 0,60906'dan büyük değil -> eklenmez.
+           C (İHA-1'de tur 1'den ters kayıtlı): iki yön denenir, giriş (0,20) seçilir -> c_C = 0,60906 > 0.
+           Yol [C]'ye A: en iyisi n = 1 ters, 0,48995 < 0,60906 -> eklenmez.
+           Uzlaşma: İHA-0, C için satır 1: 0,60906 > 0,48995 -> update; n̄ = 1 -> C çıkar.
+    Tur 3: değişiklik yok. Sonuç: İHA-0 -> [A], İHA-1 -> [C]; y = [0,60906, 0,60906].
+    (A1.4'teki 0,85059, A'nın kayıtlı ters yönüyle n = 0'da yön seçilmemesinden geliyordu; artık
+    corrected bu durumu üretmiyor; ayrı hesabı test_corrected_uses_previous_reversal_and_chooses_entry.)
     """
     agents = [agent(scorer, agent_id=i, n_agents=2, mode=mode) for i in (0, 1)]
     history = []
@@ -377,9 +431,22 @@ def test_two_agents_resolve_conflict(scorer, mode):
         history.append([a.update_task({k: v for k, v in msgs.items() if k != a.id}) for a in agents])
     assert history == [[True, False], [False, True], [True, True]]
     a0, a1 = agents
-    assert a0.path == [1] and a1.path == [0]
-    assert a0.z == a1.z == [1, 0]
     assert a0.y == a1.y
-    y_a = 0.93103 if mode == "paper_compat" else 0.85059
-    assert a0.y[0] == pytest.approx(y_a, abs=1e-5) and a0.y[1] == pytest.approx(0.94786, abs=1e-5)
-    assert a1.removal_list == [0, 1] and a0.removal_list == [1, 0]
+    if mode == "paper_compat":
+        assert a0.path == [1] and a1.path == [0]
+        assert a0.z == a1.z == [1, 0]
+        assert a0.y[0] == pytest.approx(0.93103, abs=1e-5) and a0.y[1] == pytest.approx(0.94786, abs=1e-5)
+        assert a1.removal_list == [0, 1] and a0.removal_list == [1, 0]
+    else:
+        assert a0.path == [0] and a1.path == [1]
+        assert a0.z == a1.z == [0, 1]
+        assert a0.y == pytest.approx([0.60906, 0.60906], abs=1e-5)
+        assert a1.removal_list == [1, 0] and a0.removal_list == [0, 1]
+
+
+def test_message_timestamps_k19_1(scorer):
+    """K19-1: paper_compat zaman damgası sözlüğünü kopyalamadan gönderir (T23 102); corrected kopyalar."""
+    p = agent(scorer, n_agents=2)
+    assert p.message()[2] is p.timestamps
+    c = agent(scorer, n_agents=2, mode="corrected")
+    assert c.message()[2] is not c.timestamps and c.message()[2] == c.timestamps
