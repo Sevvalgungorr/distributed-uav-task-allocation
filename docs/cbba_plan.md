@@ -742,7 +742,7 @@ A0 harita / Gazebo işaretçileri      → aynı kod; panelde "CBBA"
   - Sıfır uzunlukta görev (h1, 9. görev) hata vermiyor (K11).
 
 **A1.3 — `cbba.py`: teklif ve demet oluşturma** (commit 3)
-- ⚠️ **Başlamadan önce karar gerekli: K18** (T23'teki `Task.reverse()` tutarsızlığı `paper_compat`'ta taklit edilecek mi).
+- K18 kararı: `paper_compat` yazarların ters çevirme davranışını aynen taklit eder (şerit başına sayaç).
 - `CbbaAgent`: `y` (kazanan teklifler), `z` (kazanan İHA'lar), demet `b`, yol `p`, yön bayrakları, zaman damgaları, ω sayacı [T23 CBBA.py:12-73].
 - `bids()` → her görev için marjinal puan ve en iyi ekleme yeri [G Eq. 1, 8; T23 CBBA.py:225-250].
 - `build_bundle()` [G Eq. 2; T23 CBBA.py:252-272]:
@@ -827,7 +827,7 @@ A0 harita / Gazebo işaretçileri      → aynı kod; panelde "CBBA"
 | **K16** | İHA arızası (D5) | ✅ **Onaylandı (25 Kasım 2026): belirlenmiş senaryo.** ⚠️ **Deney tasarımı — kaynak değil, bizim seçimimiz.** | **Arıza anı:** kapasitenin (`L_t`) **%25, %50, %75**'i (erken / orta / geç arıza). Kapasiteye oransal olduğu için D2'deki farklı `L_t` değerlerinde (1500/750/600/500 s) karşılaştırılabilir. **Düşen İHA:** (1) **en etkili durum:** arıza anında en çok kalan görevi olan İHA (kalan görev = yolunda olup henüz başlanmamış görevler; eşitlikte küçük kimlik, K1/K8 ile tutarlı — bu eşitlik kuralı da bizim seçimimiz); (2) **rastgele seçilen İHA**, 10 tohum: **test ayarı.** Olasılıklı arıza modeli kullanılmıyor; Aznar 2026'nın olasılıkları (adım süresi tanımsız) kullanılmadı, yalnızca C9'da ilgili çalışma olarak anılıyor. |
 | **K17** | Doğrulama görevinin ödülü ve bekleme süresi (A7) | ⏳ Açık | Tarama görevlerinde `c̄_j = 1` (K3). Doğrulama görevi için kaynak aranacak; bulunamazsa deney tasarımı olarak işaretlenir. |
 
-### K18 — T23'te şerit ters çevirme tutarsızlığı (yeni bulgu, 3 Aralık 2026) · ⏳ **Karar gerekli (A1.3'ten önce)**
+### K18 — T23'te şerit ters çevirmenin gözlemlenen davranışı (3 Aralık 2026) · ✅ **Karar: seçenek 1 (kullanıcı, 8 Aralık 2026)**
 
 - **Bulgu:** Görevler `TrajectoryTask(id, trajectory, start=coords[0], end=coords[-1])` ile oluşturuluyor [T23 CoverageProblem.py:30]. `Task.reverse()` [T23 Task.py:19-23] önce çizgiyi ters çeviriyor, sonra `end = coords[0]`, `start = coords[-1]` atıyor. Sonuç:
   - **1. çağrı:** çizgi ters döner ama `start`/`end` **değişmez**;
@@ -837,7 +837,8 @@ A0 harita / Gazebo işaretçileri      → aynı kod; panelde "CBBA"
 - **Seçenekler:**
   1. `paper_compat` bunu **aynen** taklit eder (her şerit için ters çevirme sayacı; `start`/`end` yalnızca çift sayıda çağrıdan sonra yer değiştirmiş olur). `corrected` modunda yön doğru uygulanır. D1'de fark raporlanır.
   2. `paper_compat`'ta da doğru uygulanır ve bu tek fark not edilir.
-- **Öneri:** Seçenek 1. `paper_compat`'ın amacı yazarların sayılarını yeniden üretmek; bu davranış o sayıların parçası.
+- **Karar (8 Aralık 2026): seçenek 1.** `paper_compat` gözlemlenen davranışı aynen taklit eder (şerit başına ters çevirme sayacı); doğru yön uygulaması `corrected` modunda. İki mod arasındaki fark D1'de raporlanır.
+- **Tekrar üretilebilir kanıt:** `tools/evidence_t23_reverse.py` (yazarların `Task.py`'sini yerel klondan yükler, repoya kopyalamaz). Çıktı: `docs/evidence/t23_task_reverse.txt` (commit `13b7bb3`, `Task.py` SHA-256 `e8ef63a5…`).
 - `scoring.py` bundan etkilenmez: yönü dışarıdan (İHA'nın yerel durumu) alır. Karar `cbba.py`'deki yerel durumu belirler.
 
 ## C9. Kaynak notları

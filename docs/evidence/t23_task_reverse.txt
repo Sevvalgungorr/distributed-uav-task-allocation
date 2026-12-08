@@ -1,0 +1,14 @@
+K18 kanıtı: trajallocpy Task.reverse() — gözlemlenen davranış
+klon: /home/sevval/makaleler/trajallocpy_2023
+commit: 13b7bb3750fe6b1b4bd3b7dd49a22185363e5344
+Task.py SHA-256: e8ef63a5652476dc1533f0a21a9ced70c2397d74aba91ec65691119960d0f150
+görev kuruluşu: TrajectoryTask(1, LineString([(0,0), (10,0)]), coords[0], coords[-1])  [CoverageProblem.py:30]
+
+durum         start         end           trajectory
+başlangıç     (0, 0)        (10, 0)       ['(0, 0)', '(10, 0)']
+reverse #1    (0, 0)        (10, 0)       ['(10, 0)', '(0, 0)']
+reverse #2    (10, 0)       (0, 0)        ['(0, 0)', '(10, 0)']
+reverse #3    (0, 0)        (10, 0)       ['(10, 0)', '(0, 0)']
+
+gözlem: 1. çağrıdan sonra start/end DEĞİŞMEDİ; 2. çağrıdan sonra start/end yer değiştirdi.
+not: puan ve kapasite hesapları start/end'i kullanır [T23 CBBA.py:107-219].

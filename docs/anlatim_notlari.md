@@ -211,3 +211,22 @@ Yeni özellikler eklendikçe bu dosyanın sonuna yazılır.
 - **Yeni bulgu (K18):** Yazarların şerit ters çevirme fonksiyonu ilk çağrıda giriş ve çıkış uçlarını değiştirmiyor, yalnızca ikinci çağrıda değiştiriyor. Bu yüzden ilk "ters" kararı hesaplara yansımıyor. `scoring.py` bundan etkilenmiyor; bir sonraki adımdan (A1.3) önce bunun nasıl ele alınacağına karar verilecek.
 - **Test:** 13 test. Değerler formülden elle hesaplandı ve hesapların tamamı testte yorum olarak yazılı. Örnek: iki görevli rotanın puanı `0,95^9,6667 + 0,95^13,9093 = 1,09901`.
 - **Hocaya nasıl anlatırım:** "Yazarların kodunu satır satır okuyup aynı hesabı yaptım. Makale metninden ayrıldığı yerleri ve kodda bulduğum bir tutarsızlığı not ettim. Makaleyle karşılaştırmayı yazarların koduyla aynı davranışla, kendi deneylerimi ise düzeltilmiş sürümle yapacağım."
+
+### 5.3 Yazarların kodunda şerit ters çevirmenin gözlemlenen davranışı (K18) (8 Aralık 2026)
+- **Ne gözlemlendi:** Yazarların kodunda (trajallocpy, makale dönemi, commit `13b7bb3`) bir şeridi ters çeviren `Task.reverse()` fonksiyonu:
+  - **1. çağrıda** şeridin çizgisini ters çeviriyor, ama hesaplarda kullanılan giriş (`start`) ve çıkış (`end`) noktaları değişmiyor;
+  - **2. çağrıda** giriş ve çıkış yer değiştiriyor.
+- **Kanıt:** `tools/evidence_t23_reverse.py`, yazarların `Task.py` dosyasını yerel klondan yükleyip olduğu gibi çalıştırıyor; kod repoya kopyalanmadı. Çıktısı `docs/evidence/t23_task_reverse.txt` dosyasında:
+
+  | durum | start | end | çizgi |
+  |---|---|---|---|
+  | başlangıç | (0, 0) | (10, 0) | (0,0) → (10,0) |
+  | reverse #1 | (0, 0) | (10, 0) | (10,0) → (0,0) |
+  | reverse #2 | (10, 0) | (0, 0) | (0,0) → (10,0) |
+
+- **Neden önemli:** Puan ve kapasite hesapları çizgiyi değil giriş ve çıkış noktalarını kullanıyor. Bu yüzden bir İHA bir şeridi ilk kez ters seçtiğinde, sonraki hesaplar şeridi eski yönde sayıyor.
+- **Karar:**
+  - Makaleyle karşılaştırma modu (`paper_compat`) bu davranışı aynen taklit ediyor.
+  - Düzeltilmiş mod (`corrected`) yönü doğru uygulayacak.
+  - İki mod arasındaki fark D1'de raporlanacak.
+- **Hocaya nasıl anlatırım:** "Yazarların kodunda, makaledeki yön seçiminin ilk denemede hesaplara yansımadığını gözlemledim. Bunu herkesin çalıştırabileceği küçük bir betikle belgeledim. Makaleyle karşılaştırmayı bu davranışla, kendi deneylerimi ise düzeltilmiş sürümle yapacağım ve farkı raporlayacağım."
