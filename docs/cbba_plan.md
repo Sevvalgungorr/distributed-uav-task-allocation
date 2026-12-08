@@ -1074,7 +1074,7 @@ Kaynak: `docs/proje_tanimi.md` (13 numaralı projenin tam metni). Tablo metni c�
 | 1 | "birden fazla İHA'nın karmaşık bir görevi (**arama-kurtarma, alan tarama**) … gerçekleştirmesi" | ✅ Alan tarama: CoverageTasks şeritleri (Grøntved vd. 2023, arama-kurtarma bağlamında). 🟡 Arama-kurtarmaya özgü kişi tespiti/doğrulama görevi yok | Tamamlandı; kişi tespiti A7 (planlı) |
 | 2 | "**merkezi bir kontrol birimi olmadan**" | ✅ CBBA (A1.1–A1.5): her İHA kendi teklifini ve uzlaşmasını hesaplıyor; AC10'da 107 görev çakışmasız | Tamamlandı; deneyler A3 |
 | 3 | "**kendi aralarında haberleşerek**" | 🟡 CBBA mesajları (y, z, zaman damgası) tek Python sürecinde ajanlar arasında aktarılıyor; uçuşta iki İHA'nın telemetrisi tek yer istasyonu betiğinden paylaştırılıyor. İHA'lar arası doğrudan haberleşme yok | Satır 11 (MAVLink veri takası) |
-| 4 | "**sürü zekası (Swarm Intelligence)** … dağıtık bir mimaride" | 🟡 CBBA, piyasa/açık artırma tabanlı dağıtık bir yöntem. Klasik sürü zekası algoritmaları (ör. parçacık sürüsü, karınca kolonisi, boids) kullanılmıyor; tezde CBBA'nın sürü zekasıyla ilişkisi kaynakla tartışılmalı | Tez yazımı (kaynak taraması) |
+| 4 | "**sürü zekası (Swarm Intelligence)** … dağıtık bir mimaride" | 🟡 Üç katmanlı bağlantı (A8 planı): **hareket katmanında** Reynolds sürü kuralları (ayrılma, hizalanma, bir arada kalma; Reynolds 1987) ve ORCA (A6.2); **görev katmanında** CBBA (açık artırma tabanlı, dağıtık); **karşılaştırma için** sosyal böceklerden gelen eşik tabanlı görev seçimi modeli (Bonabeau vd. 1996). Şu an yalnızca CBBA ve ORCA kodda var | Adım 2 (A8) + deneyler (A3) |
 | 5 | "**sürü lideri seçim algoritmaları**" | ❌ Yok (CBBA lidersiz) | Adım 2 (A8) |
 | 6 | "**ROS** (Robot Operating System) … kullanılarak" | ❌ Yok: MAVSDK + gz Python | Adım 5 (A10) |
 | 7 | "… ve **Gazebo** simülasyon ortamı … sürü davranışları test edilecektir" | ✅ Gazebo Harmonic + PX4 SITL, 2 İHA, canlı rota/şerit çizimi; CBBA ataması uçuşa bağlı (A6.1) | Tamamlandı; 5 İHA D6'da |
@@ -1090,7 +1090,7 @@ Kaynak: `docs/proje_tanimi.md` (13 numaralı projenin tam metni). Tablo metni c�
 **Yol sırası (kullanıcı kararı, 8 Aralık 2026).** Her adım kendi planıyla (önce plan, sonra kod; CLAUDE.md §14) başlar. Projenin ana konusu dağıtık görev paylaşımı olarak kalır (CLAUDE.md §10, madde 9); formasyon ve ROS bu konunun önüne geçmez.
 
 1. **Çarpışma önleme (A6.2)** — ORCA eklendi; Gazebo uçuşuyla doğrulanacak.
-2. **Lider seçimi + formasyon koruma (A8).**
+2. **Lider seçimi + formasyon koruma (A8).** Ayrıntılı plan: aşağıdaki "A8" bölümü.
    - *Lider seçimi:* CBBA lidersiz; lider yalnızca koordinasyon işleri için (formasyon referansı, yeniden atama turunu başlatma). Öneri: en küçük kimlik ya da en yüksek batarya ölçütlü basit bir dağıtık seçim (ör. Bully); iletişim kesintisi ve İHA arızasıyla birlikte test edilir. Seçim ölçütü kaynakla gerekçelendirilecek.
    - *Formasyon koruma:* Görevle çatışmaması için yalnızca geçiş ayaklarında (tarama şeridinde değil), lider–takipçi ya da sanal yapı (virtual structure) tabanlı bir ofset kontrolü. Formasyon hızı ORCA'ya "tercih edilen hız" olarak verilir; çarpışma önleme her zaman son katman kalır. Yöntem kaynak taramasıyla seçilecek.
 3. **Enerji + dinamik güncelleme (A5).** Uçuş sırasında batarya ve İHA arızası izlenir; gerektiğinde kalan görevler CBBA ile yeniden paylaştırılır (K16 senaryosu). İletişim kesintisi `network.py` grafıyla; K19 davranışları burada önem kazanır. İHA'lar arası mesafenin atamaya katılması burada değerlendirilir.
@@ -1128,3 +1128,90 @@ Kaynak: `docs/proje_tanimi.md` (13 numaralı projenin tam metni). Tablo metni c�
   2. Hedefe son 0,5 m'de (konum tutma) ve iniş/kalkışta kaçınma yok.
   3. Kaçınma sırasında İHA tarama şeridinden sapar; o kısım şerit boyunca taranmamış olur (kapsama ölçümünde dikkate alınmalı).
   4. Benzetim nokta modeli; PX4 dinamiği Gazebo'da doğrulanmalı.
+
+## A8 — Lider seçimi ve formasyon koruma (PLAN, 8 Aralık 2026; kod yok)
+
+Durum: **plan aşaması, onay bekliyor.** Kullanıcı kararları (8 Aralık 2026): formasyon iki katmanlı (lider–takipçi + Reynolds kuralları); senaryo kalkış → formasyonla gidiş → dağılma ve CBBA görevleri → toplanma → formasyonla dönüş; lider seçim algoritmasıyla belirlenir, düşerse yeniden seçilir; formasyonda da ORCA açık.
+
+### Kaynaklar (künyeler doi.org / Crossref kaydından doğrulandı, 8 Aralık 2026)
+
+| Kısa ad | Künye | Kullanıldığı yer |
+|---|---|---|
+| Reynolds 1987 | Reynolds, C. W. (1987). Flocks, herds and schools: A distributed behavioral model. *ACM SIGGRAPH Computer Graphics* (SIGGRAPH '87), 21(4), 25–34. DOI: 10.1145/37402.37406 | Katman 2: ayrılma, hizalanma, bir arada kalma |
+| Desai vd. 2001 | Desai, J. P., Ostrowski, J. P., Kumar, V. (2001). Modeling and control of formations of nonholonomic mobile robots. *IEEE Transactions on Robotics and Automation*, 17(6), 905–908. DOI: 10.1109/70.976023 | Katman 1: lider–takipçi formasyon |
+| Garcia-Molina 1982 | Garcia-Molina, H. (1982). Elections in a distributed computing system. *IEEE Transactions on Computers*, C-31(1), 48–59. DOI: 10.1109/TC.1982.1675885 | Lider seçimi (Bully algoritması) |
+| Bonabeau vd. 1996 | Bonabeau, E., Theraulaz, G., Deneubourg, J.-L. (1996). Quantitative study of the fixed threshold model for the regulation of division of labour in insect societies. *Proceedings of the Royal Society B*, 263(1376), 1565–1569. DOI: 10.1098/rspb.1996.0229 | Karşılaştırma: eşik tabanlı görev seçimi |
+| van den Berg vd. 2011 | A6.2'deki ORCA künyesi | Her fazda son güvenlik katmanı |
+
+Notlar:
+- Reynolds 1987'nin 1998'de *Seminal Graphics* kitabında yeniden basımı var (DOI 10.1145/280811.281008); asıl kaynak olarak 1987 kullanılır.
+- Künyeler doğrulandı; makalelerin **tam metni okunmadı**. Aşağıdaki "makaleden" denilen ayrıntılar (ör. Desai vd.'nin l-ψ denetleyicisi, Reynolds'ın kural sırası) PDF okunarak sayfa numarasıyla teyit edilmeli → **doğrulanmalı**.
+- Desai vd. 2001 **tekerlekli (holonomik olmayan) yer robotları** için. Biz kavramı (takipçinin konumunun lidere göre "şekil değişkenleriyle" tanımlanması) alıyoruz; çok rotorlu İHA hız komutuyla her yöne gidebildiği için denetleyici basitleşir. Bu uyarlama tezde açıkça yazılacak.
+- Bonabeau vd. 1996 böcek toplulukları için bir biyoloji modeli. İHA görev atamasına uyarlanmış bir kaynak (karşılaştırma deneyinde kullanılacak biçim) ayrıca taranacak → **doğrulanmalı**.
+
+### Senaryo (fazlar)
+
+| Faz | Ne olur | Formasyon | CBBA | ORCA |
+|---|---|---|---|---|
+| F0 Kalkış | Tüm İHA'lar kalkar, irtifa katmanlarına çıkar; **lider seçimi** yapılır | — | Atama hesaplanır (A6.1'deki gibi) | Açık (kalkış/iniş dikeyi hariç, A6.2 sınırlılığı) |
+| F1 Formasyonla gidiş | Lider, kalkış noktasından tarama alanının giriş noktasına uçar; takipçiler formasyonu korur | **Açık** | — | Açık |
+| F2 Dağılma + görev | Formasyon bırakılır; her İHA CBBA'dan aldığı şeritlere geçer | Kapalı | Açık (A5'te dinamik yeniden atama) | Açık |
+| F3 Toplanma | Görevini bitiren İHA toplanma noktasına gider ve bekler; hepsi gelince formasyon yeniden kurulur | Kuruluyor | — | Açık |
+| F4 Formasyonla dönüş | Lider kalkış noktasına döner; takipçiler formasyonda | **Açık** | — | Açık |
+| F5 İniş | Tüm İHA'lar iner | — | — | Kapalı (dikey) |
+
+- **Giriş noktası ve toplanma noktası:** Veri setinde yok. Öneri: giriş = CBBA atamasındaki ilk görevlerin ortalama giriş noktası; toplanma = tarama alanının kalkışa en yakın köşesi. → **bizim seçimimiz**, onay bekliyor.
+- Görev katmanı formasyondan bağımsız kalır: formasyon yalnızca F1 ve F4'te, görev puanını değiştirmez. Projenin ana konusu (dağıtık görev paylaşımı) böylece korunur (CLAUDE.md §10, madde 9).
+- **Ölçüm etkisi:** F1/F4 süresi görev tamamlama süresine dahil edilmez, ayrı raporlanır; Grøntved vd. 2023 ile karşılaştırma yalnızca F2 üzerinden yapılır.
+
+### Formasyon: iki katman + ORCA
+
+Her kontrol adımında (A6.2'deki 10 Hz döngüsü) takipçi için hız şöyle hesaplanır:
+
+1. **Katman 1 — lider–takipçi (Desai vd. 2001 kavramı):** Takipçi i'nin hedefi `p_hedef = p_lider + R(ψ_lider) · d_i`. `d_i` liderin gövde ekseninde sabit ofset; `ψ_lider` liderin hareket yönü. Hız: `v_1 = v_lider + k_p · (p_hedef − p_i)`, `v_max` = 3 m/s ile sınırlı (Grøntved vd. 2023). Lider katman 1'i uygulamaz, kendi rotasını uçar.
+2. **Katman 2 — Reynolds kuralları (Reynolds 1987):** Komşu İHA'lara göre:
+   - ayrılma (separation): çok yakındaki komşudan uzaklaşma,
+   - hizalanma (alignment): komşuların ortalama hızına yaklaşma,
+   - bir arada kalma (cohesion): komşuların ortalama konumuna yönelme.
+   `v_2 = w_s·v_ayrılma + w_a·v_hizalanma + w_c·v_bir_arada`.
+3. **Birleştirme:** `v_tercih = v_1 + v_2` (v_max ile sınırlı) → ORCA'ya "tercih edilen hız" olarak verilir → ORCA güvenli hızı seçer → PX4'e gider.
+
+Neden iki katman: Katman 1 formasyon **şeklini** belirler (hangi İHA nerede). Katman 2 şekil bozulduğunda (ör. ORCA bir İHA'yı ittiğinde, lider ani dönüş yaptığında) grubun dağılmadan yumuşak toparlanmasını sağlar. Reynolds'ın "ayrılma" kuralı yumuşak bir itme; **çarpışma garantisi ORCA'dadır**, ayrılma kuralı ona güvenlik payı katmaz.
+
+Parametreler (kaynağı yok → **bizim seçimimiz**, ilk denemede test ayarı olarak işaretlenecek):
+
+| Parametre | Öneri | Gerekçe |
+|---|---|---|
+| Formasyon şekli | 2 İHA: yan yana; 3+ İHA: V | Yaygın şekiller; kaynakla gerekçelendirilecek → doğrulanmalı |
+| Ofset `|d_i|` | 15 m | ORCA birleşik yarıçapı 11 m (A6.2) + pay; formasyonda ORCA sürekli devreye girmesin |
+| İrtifa | A6.1 ek'teki katmanlar (İHA başına +5 m) korunur | Kalkış/iniş güvenliği aynı kalsın |
+| `k_p` | 0,5 1/s | Ofset hatası 2 s içinde yarıya insin; Gazebo'da ayarlanacak |
+| `w_s, w_a, w_c` | 1,0 / 0,5 / 0,3 | İlk deneme değeri; ayrılma en baskın |
+| Komşuluk yarıçapı (Reynolds) | 30 m | Formasyon ofsetinin 2 katı |
+
+### Lider seçimi
+
+- **Algoritma:** Bully (Garcia-Molina 1982). Her İHA'nın bir önceliği var; en yüksek öncelikli canlı İHA lider olur. Lider kalp atışı (heartbeat) mesajı göndermeyi keserse, onu fark eden İHA seçim başlatır.
+- **Öncelik ölçütü (öneri):** önce batarya yüzdesi, eşitlikte küçük İHA kimliği. Batarya modeli A5'te gelecek; o zamana kadar yalnızca kimlik kullanılır. → **bizim seçimimiz**, onay bekliyor.
+- **Lider düşerse:**
+  - F1/F4'te: yeni lider seçilir; takipçiler yeni liderin konumuna göre ofsetleri yeniden hesaplar (formasyondaki boş yer kapanır). Yeni lider rotaya kaldığı yerden devam eder.
+  - F2'de: liderin rolü yalnızca toplanma/dönüş için gerekli olduğundan seçim yapılır, ama görev etkisi A5'in konusudur (düşen İHA'nın şeritleri CBBA ile yeniden paylaştırılır, K16).
+- **Kalp atışı zaman aşımı:** öneri 1 s (10 kontrol adımı) → **bizim seçimimiz**.
+- **Haberleşme:** A9'a kadar seçim mesajları tek betik içinde (A6.2'deki `Board` gibi) aktarılır; bu sınırlılık A9'da MAVLink'e taşınır.
+- **Not:** Bully tam bağlı ağ varsayar. İletişim kesintisi (A5) altında ağın bölünmesi iki lider doğurabilir; bu durum test edilecek ve tezde tartışılacak.
+
+### Test planı (kod yazılınca)
+
+1. Lider–takipçi: lider düz giderken takipçinin ofset hatası < 1 m'ye iner (nokta model, uçuşsuz).
+2. Reynolds: üç kural ayrı ayrı (tek komşuyla) beklenen yönü verir.
+3. Formasyon + ORCA: hiçbir anda 3B mesafe < 10 m olmaz (A6.2 eşiği).
+4. Lider seçimi: en yüksek öncelikli İHA lider olur; lider düşürülünce 1 s zaman aşımından sonra bir sonraki lider seçilir; formasyon yeniden kurulur.
+5. Faz geçişleri: F1 → F2 → F3 → F4 sırası, uçuşsuz `fake_mission` ile.
+6. Gazebo: 2 İHA, kullanıcı başlatır.
+
+### Karşılaştırma: eşik tabanlı görev seçimi (A3 deneyleri için)
+
+- **Fikir (Bonabeau vd. 1996):** Her birey bir görev için "uyarı" değeri s ile kendi eşiği θ'yı karşılaştırır; görevi üstlenme olasılığı T(s) = s² / (s² + θ²). Merkezi karar ve açık artırma yok.
+- **Uyarlama önerisi:** s = görevin bekleme süresi ya da ödülü, θ = İHA'nın göreve uzaklığına bağlı. Uyarlamanın İHA literatüründeki karşılığı bulunacak → **doğrulanmalı**.
+- **Neden:** CBBA'yı (açık artırma) sürü zekasından gelen basit bir yöntemle karşılaştırmak, proje tanımındaki "sürü zekası" ifadesini deneyle bağlar. Ana karşılaştırma yine Grøntved vd. 2023'teki merkezi yöntemledir.
+

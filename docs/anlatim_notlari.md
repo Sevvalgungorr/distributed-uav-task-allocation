@@ -346,3 +346,14 @@ Yeni özellikler eklendikçe bu dosyanın sonuna yazılır.
   3. İHA'lar arası MAVLink veri takası (şu an her şey tek betikten paylaştırılıyor),
   4. ROS 2.
 - **Dikkat:** Projenin ana konusu dağıtık görev paylaşımı olarak kalıyor; formasyon ve ROS bunun önüne geçmeyecek.
+
+### 5.13 A8 planı: lider seçimi ve formasyon (8 Aralık 2026, kod yok)
+- **Senaryo:** İHA'lar kalkar, formasyonla tarama alanına gider, orada dağılıp CBBA'nın verdiği şeritleri tarar, bitince toplanıp formasyonla geri döner.
+- **Formasyon iki katmanlı:**
+  - *Lider–takipçi* (Desai vd. 2001): takipçi, liderin konumuna göre sabit bir noktayı (ofset) hedefler.
+  - *Reynolds kuralları* (Reynolds 1987): ayrılma (çok yaklaşma), hizalanma (komşularla aynı yöne git), bir arada kalma (gruptan kopma). Formasyon bozulunca grubu yumuşakça toparlar.
+  - İkisinin toplamı ORCA'ya gider; çarpışmayı önleme garantisi yine ORCA'da.
+- **Lider seçimi:** Bully algoritması (Garcia-Molina 1982): en yüksek öncelikli canlı İHA lider olur. Lider sinyal göndermeyi keserse yeniden seçim yapılır.
+- **Sürü zekası bağlantısı:** hareket katmanında Reynolds + ORCA, görev katmanında CBBA, karşılaştırma için böceklerden gelen eşik modeli (Bonabeau vd. 1996).
+- Künyeler DOI kayıtlarından doğrulandı; makale içi ayrıntılar (denklem, sayfa) PDF okunarak teyit edilecek. Ofset, kazançlar gibi sayılar "bizim seçimimiz".
+
