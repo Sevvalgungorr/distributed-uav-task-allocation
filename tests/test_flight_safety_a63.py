@@ -1,4 +1,8 @@
-"""A6.3: engel güvenlik payı (konfigürasyon uzayı), 11 m kalkış aralığı, uçuş kaydı, iz yüksekliği, uçuş raporu.
+"""A6.3: engel güvenlik payı (konfigürasyon uzayı), kalkış aralığı, aşamalı mesafe kontrolü, uçuş kaydı,
+iz yüksekliği, uçuş raporu.
+
+Kalkış aralığı: A6.3'te 11 m denendi, aynı gün geri alındı (3 m, bizim seçimimiz). 11 m testleri geçmiş
+kayıt olarak duruyor (A6_3_START_SPACING_M).
 
 PX4/Gazebo gerekmez. Senaryo AC10_0000, A0.4.2'deki 8 görev (test ayarı).
 """
@@ -13,9 +17,9 @@ from shapely.geometry import LineString, Polygon
 
 from swarm_core.dataset import load_boundary, load_obstacles
 from swarm_core.environment import Environment, inflated_obstacles
-from swarm_core.params import (OBSTACLE_INFLATE_M, SIM_MIN_SEPARATION_M, SIM_START_SPACING_M, TRACK_ERROR_M,
+from swarm_core.params import (A6_3_START_SPACING_M, OBSTACLE_INFLATE_M, SIM_START_SPACING_M, TRACK_ERROR_M,
                                UAV_RADIUS_M)
-from swarm_sim import avoidance, cbba_assign, fly_multi
+from swarm_sim import avoidance, cbba_assign, fly_multi, separation
 from swarm_sim.flight_log import FlightLog, Px4Clock, orca_intervals, read_events
 from swarm_sim.mission_events import build_assignment
 from swarm_viz import route as rt
@@ -23,7 +27,8 @@ from swarm_viz import viz_config as cfg
 
 SCENARIO = "scenarios/AC10_0000.json"
 EIGHT = [1, 2, 3, 4, 25, 44, 43, 41]
-NEW_STARTS = {1: (0.0, 0.0), 2: (0.0, 11.0)}
+NEW_STARTS = {1: (0.0, 0.0), 2: (0.0, A6_3_START_SPACING_M)}   # A6.3 denemesi (geri alındı)
+STARTS = {1: (0.0, 0.0), 2: (0.0, 3.0)}                          # geçerli kalkış noktaları
 
 
 # ---------- parametreler ----------
@@ -33,9 +38,10 @@ def test_inflation_value_is_radius_plus_tracking_error():
     assert OBSTACLE_INFLATE_M == pytest.approx(math.ceil((UAV_RADIUS_M + TRACK_ERROR_M) * 100) / 100)
 
 
-def test_start_spacing_is_at_least_the_safety_threshold():
-    assert SIM_START_SPACING_M >= SIM_MIN_SEPARATION_M
-    assert fly_multi.start_points(SCENARIO, 2) == [NEW_STARTS[1], NEW_STARTS[2]]
+def test_start_spacing_is_3_m_and_wider_than_the_airframe():
+    """Kullanıcı kararı (9 Aralık 2026): (0,0) ve (0,3). Kalkışta dikey yükselme; x500 çapı 0,77 m."""
+    assert SIM_START_SPACING_M == 3.0 and fly_multi.start_points(SCENARIO, 2) == [STARTS[1], STARTS[2]]
+    assert SIM_START_SPACING_M - 2 * UAV_RADIUS_M == pytest.approx(2.23, abs=0.01)
 
 
 # ---------- ortam ----------
@@ -86,7 +92,7 @@ def alloc_new():
 
 
 def test_cbba_assignment_changes_with_new_starts(alloc_new):
-    """9 Aralık gözlemi: (0,11)'deki İHA-2 kuzeybatı şeritlerini alıyor, 1–4 İHA-1'e geçiyor (eskiden tersi)."""
+    """A6.3 denemesi (geri alındı): (0,11)'deki İHA-2 kuzeybatı şeritlerini alıyordu, 1–4 İHA-1'e geçiyordu."""
     assert alloc_new.assignment == {1: [1, 3, 4, 2], 2: [25, 44, 43, 41]}
     assert alloc_new.reversed == {1: [True, False, False, True], 2: [False, False, False, False]}
 
@@ -201,7 +207,55 @@ def test_avoiding_offboard_reports_changes():
     assert seen == [True, False] and off.activations == 1
 
 
-def test_fly_multi_corrected_reports_inflation_and_writes_run(monkeypatch, alloc_new, capsys, tmp_path):
+# ---------- (0,0)/(0,3) ile CBBA ve aşamalı kontrol ----------
+@pytest.fixture(scope="module")
+def alloc():
+    return cbba_assign.plan_cbba(SCENARIO, EIGHT, [STARTS[1], STARTS[2]], "corrected")
+
+
+def test_cbba_with_3m_starts_is_the_earlier_assignment(alloc):
+    assert alloc.assignment == {1: [25, 44, 43, 41], 2: [1, 2, 4, 3]}
+    assert alloc.reversed == {1: [False] * 4, 2: [True, True, False, False]}
+
+
+def test_phase_check_cbba_routes_cross_at_uav2_start(alloc):
+    """Tek kesişme noktası İHA-2'nin kalkış noktası (0,3): İHA-2 0. s'de ayrılır, İHA-1 2,4. s'de 5 m
+    altından geçer. Mesafe başlangıçtaki 5,83 m'den 5,68 m'ye iner -> görev aşamasında yakınlaşma."""
+    rep = cbba_assign.phase_report(SCENARIO, alloc.assignment, STARTS, alloc.reversed, dz=5.0,
+                                   inflate_m=OBSTACLE_INFLATE_M)
+    assert rep["takeoff_gap_m"] == pytest.approx(3.0)
+    assert rep["d0_m"] == pytest.approx(math.hypot(3.0, 5.0))
+    assert [(round(x, 2), round(y, 2)) for x, y, _, _ in rep["crossings"]] == [(0.0, 3.0)]
+    _, _, t1, t2 = rep["crossings"][0]
+    assert t1 == pytest.approx(2.4, abs=0.1) and t2 == pytest.approx(0.0)
+    assert rep["ok"] is False and rep["min_before_clear_m"] == pytest.approx(5.68, abs=0.02)
+    assert rep["clear_t_s"] == pytest.approx(5.2, abs=0.2) and rep["min_after_clear_m"] >= 10.0
+
+
+def test_phase_check_manual_assignment_is_safe():
+    rep = cbba_assign.phase_report(SCENARIO, fly_multi.DEFAULT_ASSIGNMENT, STARTS, dz=5.0)
+    assert rep["ok"] and not rep["crosses"] and rep["min_before_clear_m"] == pytest.approx(rep["d0_m"])
+
+
+def test_phase_check_rules_on_toy_routes():
+    """Kalkış aralığı yakınlaşma sayılmaz; 10 m'yi geçtikten sonra geri yaklaşmak sayılır."""
+    apart = separation.check_phases([(0, 0), (0, -50)], [(0, 3), (0, 50)], dz=5.0)
+    assert apart["ok"] and apart["d0_m"] < 10.0
+    back = separation.check_phases([(0, 0), (0, -30), (0, 0)], [(0, 3), (0, 3.5)], dz=5.0)
+    assert not back["ok"] and back["approach_t_s"] > back["clear_t_s"]
+
+
+def test_flight_report_phase_verdict():
+    from tools.flight_report import phase_verdict
+    ok = phase_verdict(np.array([5.8, 5.8, 7.0, 11.0, 30.0, 12.0]), 1.0)
+    assert ok["ok"] and ok["clear_t"] == 3.0 and ok["min_after"] == 11.0
+    bad = phase_verdict(np.array([5.8, 5.0, 11.0]), 1.0)
+    assert not bad["ok"] and bad["bad_t"] == 1.0
+    late = phase_verdict(np.array([5.8, 11.0, 9.0]), 1.0)
+    assert not late["ok"] and late["below_after_s"] == 1.0
+
+
+def test_fly_multi_corrected_reports_inflation_and_writes_run(monkeypatch, alloc, capsys, tmp_path):
     class Reached(Exception):
         pass
 
@@ -209,15 +263,17 @@ def test_fly_multi_corrected_reports_inflation_and_writes_run(monkeypatch, alloc
         raise Reached
 
     monkeypatch.setattr(fly_multi, "Mavsdk", fake_mavsdk)
-    lists = [alloc_new.assignment[1], alloc_new.assignment[2]]
-    revs = [alloc_new.reversed[1], alloc_new.reversed[2]]
+    lists = [alloc.assignment[1], alloc.assignment[2]]
+    revs = [alloc.reversed[1], alloc.reversed[2]]
     with pytest.raises(Reached):
         asyncio.run(fly_multi.main(SCENARIO, lists, "cbba", revs, mode="corrected", log_root=tmp_path))
     out = capsys.readouterr().out
-    assert "Engel guvenlik payi 0.92 m" in out and "GUVENLI" in out
+    assert "Engel guvenlik payi 0.92 m" in out
+    assert "Kalkis asamasi (bilgi, esik uygulanmaz): yatay aralik 3.00 m" in out
+    assert "Gorev asamasi: GUVENSIZ" in out and "kesisme noktasi (0.00, 3.00)" in out and "UYARI" in out
     run = json.loads(next(tmp_path.glob("flight_*/run.json")).read_text())
-    assert run["obstacle_inflate_m"] == OBSTACLE_INFLATE_M and run["start"]["2"] == [0.0, 11.0]
-    assert run["assignment"] == {"1": [1, 3, 4, 2], "2": [25, 44, 43, 41]}
+    assert run["obstacle_inflate_m"] == OBSTACLE_INFLATE_M and run["start"]["2"] == [0.0, 3.0]
+    assert run["assignment"] == {"1": [25, 44, 43, 41], "2": [1, 2, 4, 3]}
 
 
 # ---------- uçuş raporu (sentetik kayıtla) ----------
@@ -246,10 +302,14 @@ def test_flight_report_on_synthetic_flight(alloc_new, tmp_path):
     log = FlightLog(root=tmp_path, stamp="s")
     c = Px4Clock()
     c.update(100_000_000, mono=0.0)
+    for u in (1, 2):
+        log.event(u, "mission_start", c, mono=5.0)
     log.event(1, "orca_start", c, mono=10.0)
     log.event(1, "orca_end", c, mono=12.0)
     res = fr.analyse(info, tracks, read_events(log.csv_path))
     assert res["orca"] == {1: [(pytest.approx(110.0), pytest.approx(112.0))]}
+    assert res["sep"]["m0"] == pytest.approx(105.0) and res["sep"]["src"] == "mission_start olayi"
+    assert res["phases"]["d0"] == pytest.approx(math.hypot(11.0, 5.0), abs=0.1)
     for u in (1, 2):
         r = res["uav"][u]
         assert r["flown"]["len_over_0.10_m"] == 0.0 and r["planned"]["len_over_0.10_m"] == 0.0
@@ -257,6 +317,7 @@ def test_flight_report_on_synthetic_flight(alloc_new, tmp_path):
         assert r["flown_len_m"] == pytest.approx(r["planned_len_m"], rel=0.02)
     text = fr.fmt_report(res, info, {1: ("a.ulg", "x"), 2: ("b.ulg", "y")})
     assert "ORCA: 1 kez, toplam 2.0 s" in text and "0.92 m disa buyutme" in text
+    assert "Kalkis asamasi (bilgi, esik uygulanmaz)" in text and "Gorev asamasi:" in text
     fr.plot_top(res, tracks, tmp_path / "top.png", "deneme")
     fr.plot_distance(res, tmp_path / "dist.png", "deneme")
     assert (tmp_path / "top.png").stat().st_size > 10_000 and (tmp_path / "dist.png").stat().st_size > 10_000

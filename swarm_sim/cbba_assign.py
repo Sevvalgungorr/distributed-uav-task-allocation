@@ -86,6 +86,31 @@ def safety_report(scenario_path, assignment, starts, reversed_flags=None, dz=0.0
     return separation.check(r[u1], r[u2], dz=dz)
 
 
+def phase_report(scenario_path, assignment, starts, reversed_flags=None, dz=0.0, inflate_m=None):
+    """Aşamalara ayrılmış uçuş öncesi kontrol (separation.check_phases; 9 Aralık 2026)."""
+    r = planned_routes(scenario_path, assignment, starts, reversed_flags, inflate_m=inflate_m)
+    u1, u2 = sorted(r)
+    return separation.check_phases(r[u1], r[u2], dz=dz)
+
+
+def describe_phases(rep):
+    """İki satır: kalkış aşaması (bilgi) ve görev aşaması (eşik)."""
+    thr = separation.MIN_SEPARATION_M
+    take = (f"Kalkis asamasi (bilgi, esik uygulanmaz): yatay aralik {rep['takeoff_gap_m']:.2f} m, "
+            "IHA'lar kalkis noktalarinin ustunde dikey yukselir")
+    if rep["clear_t_s"] is None:
+        clr = f"mesafe hic {thr:.0f} m'ye ulasmiyor (en kisa {rep['min_m']:.2f} m)"
+    else:
+        clr = (f"{rep['clear_t_s']:.1f}. s'de {thr:.0f} m'yi geciyor; o ana kadar en kisa {rep['min_before_clear_m']:.2f} m, "
+               f"sonra en kisa {rep['min_after_clear_m']:.2f} m")
+    head = "GUVENLI" if rep["ok"] else f"GUVENSIZ ({rep['approach_t_s']:.1f}. s'de yaklasiyor)"
+    mission = (f"Gorev asamasi: {head}: irtifa farki {rep['dz_m']:.1f} m, baslangic 3B {rep['d0_m']:.2f} m; {clr}; "
+               f"yatayda kesisme {'VAR' if rep['crosses'] else 'yok'}")
+    for x, y, t1, t2 in rep["crossings"]:
+        mission += f"\n  kesisme noktasi ({x:.2f}, {y:.2f}): IHA-1 {t1:.1f}. s, IHA-2 {t2:.1f}. s'de geciyor"
+    return take + "\n" + mission
+
+
 def describe(rep):
     s = (f"irtifa farki {rep['dz_m']:.1f} m, yatayda kesisme {'VAR' if rep['crosses'] else 'yok'}, "
          f"en kisa 3B mesafe {rep['min_m']:.2f} m "

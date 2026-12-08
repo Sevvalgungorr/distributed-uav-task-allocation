@@ -18,8 +18,9 @@ Uçuştan önceki 3B mesafe kontrolü (swarm_sim/separation.py) uçuşu ENGELLEM
 params.SIM_ALT_STEP_M; bizim seçimimiz, simülasyon güvenlik ayarı). Kalkıştan sonra "4b. Irtifa ayari"
 aşamasında İHA-2 bulunduğu yerde yükselir; iki İHA da kendi irtifasına varmadan görevler başlamaz.
 
-Ön koşul (CLAUDE.md §15): Gazebo'da x500_vis_0 (0,0) ve x500_vis_1 (0,11); PX4 -i 0 ve -i 1.
-    Kalkış aralığı params.SIM_START_SPACING_M = 11 m (bizim seçimimiz, A6.3; eski: 3 m, LEGACY).
+Ön koşul (CLAUDE.md §15): Gazebo'da x500_vis_0 (0,0) ve x500_vis_1 (0,3); PX4 -i 0 ve -i 1.
+    Kalkış aralığı params.SIM_START_SPACING_M = 3 m (bizim seçimimiz). Uçuş öncesi kontrol aşamalara
+    ayrılır (separation.check_phases): kalkışta yatay aralık yalnızca bilgi, 10 m eşik görev aşamasında.
 
 Engel güvenlik payı (A6.3): --cbba corrected ile uçuştaki geçiş yolları engeller
 params.OBSTACLE_INFLATE_M (0,92 m) dışa büyütülerek hesaplanır (Lozano-Pérez 1983). paper_compat ve
@@ -61,8 +62,8 @@ from swarm_viz.geo import GeoFrame, read_world_origin
 from swarm_viz.make_world import WORLDS_DIR, world_name_for
 
 # TEST AYARLARI (CLAUDE.md bölüm 14, kural 2): akademik kaynağı yoktur, deney parametresi değildir.
-# LEGACY (8 Aralık 2026'ya kadar): İHA'lar arası y mesafesi 3 m. A0.4.2 ve 8 Aralık uçuşunun analizleri
-# bu değere dayanır; yeni varsayılan params.SIM_START_SPACING_M (11 m, bizim seçimimiz, A6.3).
+# İHA'lar arası y mesafesi: params.SIM_START_SPACING_M (3 m, bizim seçimimiz; A6.3'teki 11 m geri alındı).
+# LEGACY_SPAWN_SPACING_M: A0.4.2 analizlerinin dayandığı değer (yine 3 m; testler bu adla çağırır).
 LEGACY_SPAWN_SPACING_M = 3.0
 SPAWN_SPACING_M = SIM_START_SPACING_M   # uav_model.py --spacing varsayılanı ile aynı olmalı
 START_CHECK_M = 1.0        # GPS'ten ölçülen başlangıç, beklenenden bu kadar uzaksa uyarı (uçuş durmaz)
@@ -219,11 +220,11 @@ async def main(scenario_path, task_lists, source="manual", reversed_lists=None, 
     if inflate_m is not None:
         print(cbba_assign.describe_inflation(cbba_assign.inflation_report(
             scenario_path, assignment, {1: starts[0], 2: starts[1]}, rev_flags, inflate_m), inflate_m))
-    report = cbba_assign.safety_report(scenario_path, assignment, {1: starts[0], 2: starts[1]}, rev_flags,
-                                       dz=offsets[1] - offsets[0], inflate_m=inflate_m)
-    print("Mesafe kontrolu: " + cbba_assign.describe(report))
+    report = cbba_assign.phase_report(scenario_path, assignment, {1: starts[0], 2: starts[1]}, rev_flags,
+                                      dz=offsets[1] - offsets[0], inflate_m=inflate_m)
+    print("Mesafe kontrolu:\n" + cbba_assign.describe_phases(report))
     if not report["ok"]:                     # A6.2: artık engellemez, yalnızca uyarır
-        print("UYARI: planlanan rotalar mesafe esiginin altina iniyor; "
+        print("UYARI: gorev asamasinda planlanan rotalarda IHA'lar birbirine yaklasiyor; "
               + ("ucusta ORCA carpisma onleme devrede olacak." if avoid
                  else "--no-avoid verildi: carpisma onleme KAPALI!"))
     print(f"Carpisma onleme (ORCA): {'ACIK' if avoid else 'KAPALI'}")
@@ -287,6 +288,8 @@ async def main(scenario_path, task_lists, source="manual", reversed_lists=None, 
             trackers = [asyncio.create_task(avoidance.track(u.expected_system_id, u.telemetry,
                                                             plans[u.name]["frame"], board, TRACK_PERIOD_S,
                                                             stop_tracking)) for u in uavs]
+            for u in uavs:
+                log.event(u.expected_system_id, "mission_start", plans[u.name]["clock"])
             try:
                 await run_phase("5. Gorevler (iki IHA ayni anda)", uavs,
                                 lambda u: mission(u, plans[u.name], env, events))

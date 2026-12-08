@@ -111,8 +111,8 @@ def cli():
         if inflate is not None:
             print(cbba_assign.describe_inflation(
                 cbba_assign.inflation_report(a.scenario, al.assignment, starts, al.reversed, inflate), inflate))
-        print("Mesafe kontrolu: " + cbba_assign.describe(
-            cbba_assign.safety_report(a.scenario, al.assignment, starts, al.reversed, dz=dz, inflate_m=inflate)))
+        print("Mesafe kontrolu:\n" + cbba_assign.describe_phases(
+            cbba_assign.phase_report(a.scenario, al.assignment, starts, al.reversed, dz=dz, inflate_m=inflate)))
         run_two(a.scenario, al.assignment, starts, source="cbba", reversed_flags=al.reversed,
                 obstacle_inflate_m=inflate)
     elif a.two:

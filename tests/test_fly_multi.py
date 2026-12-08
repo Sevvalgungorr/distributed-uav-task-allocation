@@ -46,8 +46,8 @@ def routes(scen):
 
 # ---------- görev seçimi ----------
 def test_start_points_match_spawn():
-    """A6.3: varsayılan kalkış aralığı 11 m (params.SIM_START_SPACING_M; uav_model --spacing ile aynı)."""
-    assert start_points(SCENARIO, 2) == [(0.0, 0.0), (0.0, 11.0)]
+    """Varsayılan kalkış aralığı 3 m (params.SIM_START_SPACING_M; A6.3'teki 11 m geri alındı)."""
+    assert start_points(SCENARIO, 2) == [(0.0, 0.0), (0.0, 3.0)]
     assert start_points(SCENARIO, 2, spacing=LEGACY_SPAWN_SPACING_M) == [(0.0, 0.0), (0.0, 3.0)]
 
 

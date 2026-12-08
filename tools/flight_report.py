@@ -6,7 +6,10 @@ Ne yapar (her şey kayıtlardan yeniden hesaplanır, tekrar üretilebilir):
      Planlanan rota için de aynısı (fly_multi'nin kullandığı ortamla: %95 küçültme ya da güvenlik payı).
   3. Takip hatası (planlanan rotaya yatay uzaklık), ORCA aralıkları ve sonrası hariç.
   4. Uçulan ve planlanan yol uzunluğu.
-  5. İki İHA arasındaki en kısa 3B ve yatay mesafe; 10 m'nin altında geçen süre.
+  5. İki İHA arası mesafe, AŞAMALARA AYRILMIŞ (9 Aralık 2026 kararı, separation.check_phases ile aynı kural):
+     kalkış/iniş: yatay aralık yalnızca bilgi (dikey yükselme, eşik yok);
+     görev aşaması (mission_start -> son mission_end; eski kayıtta iki İHA da uçuş irtifasındayken):
+     10 m eşik yakınlaşmaya uygulanır.
   6. ORCA kaç kez, ne kadar süre devredeydi: TAHMİN DEĞİL, fly_multi'nin yazdığı orca_events.csv'den.
 Şekiller (docs/figures/<ad>_top.png, <ad>_distance.png):
   (a) yukarıdan bakış: gerçek boyutta engeller, planlanan rotalar (kesikli), uçulan izler, ORCA kısımları koyu kırmızı
@@ -45,7 +48,7 @@ from swarm_core.dataset import load_boundary, load_obstacles  # noqa: E402
 from swarm_core.environment import inflated_obstacles  # noqa: E402
 from swarm_core.params import SIM_MIN_SEPARATION_M  # noqa: E402
 from swarm_sim import cbba_assign  # noqa: E402
-from swarm_sim.flight_log import orca_intervals, read_events  # noqa: E402
+from swarm_sim.flight_log import event_times, orca_intervals, read_events  # noqa: E402
 
 PX4_LOG_DIRS = {1: Path.home() / "PX4-Autopilot/build/px4_sitl_default/rootfs/0/fs/log",
                 2: Path.home() / "PX4-Autopilot/build/px4_sitl_default/rootfs/1/fs/log"}
@@ -53,6 +56,9 @@ FIG_DIR = PROJECT_ROOT / "docs" / "figures"
 
 # Analiz ayarları (TEST AYARI, deney parametresi değil)
 AIRBORNE_MIN_ALT_M = 0.5     # bunun altı yerde sayılır (live_markers TRAIL_MIN_ALT_M ile aynı)
+CRUISE_TOL_M = 0.3           # eski kayıtta görev aşaması: İHA uçuş irtifasının (cruise_alt) bu kadar altına
+                             #   kadar "irtifada" sayılır (fly_multi ALT_TOLERANCE_M ile aynı)
+CLOSE_TOL_M = 0.05           # görev başı aralığına göre tolerans (ölçüm gürültüsü)
 GROUND_WINDOW_S = 2.0        # arm'dan önceki bu süre: yerdeki başlangıç konumu (fly_multi "ground" ile aynı fikir)
 DEPTH_BANDS_M = (0.10, 0.25)  # engele giriş derinliği bantları ("kenarda" = ~0: şeritler engel kenarında)
 AFTER_ORCA_S = 15.0          # ORCA bittikten sonra rotaya dönüş süresi; takip hatasından dışlanır
@@ -152,6 +158,12 @@ def path_length(xs, ys, min_step=PATH_MIN_STEP_M):
     return total
 
 
+def cruise_alt(tr):
+    """Uçuş irtifası: yüksekteki örneklerin ortancası (en yüksek değer aşımdan etkilenir: 7,57 m ↔ hedef 7,5 m)."""
+    up = tr["alt"][tr["alt"] > 0.5 * tr["alt"].max()]
+    return float(np.median(up))
+
+
 def in_intervals(t, intervals, pad_after=0.0):
     mask = np.zeros(len(t), bool)
     for a, b in intervals:
@@ -202,9 +214,40 @@ def analyse(info, tracks, events):
     bx, by, bal = (np.interp(tt, b["t"], b[c]) for c in ("x", "y", "alt"))
     h = np.hypot(ax - bx, ay - by)
     d3 = np.hypot(h, bal - aal)
-    cruise = (aal > 0.9 * a["alt"].max()) & (bal > 0.9 * b["alt"].max())
-    res["sep"] = {"t": tt, "h": h, "d3": d3, "dz": bal - aal, "cruise": cruise}
+    cruise = (aal > cruise_alt(a) - CRUISE_TOL_M) & (bal > cruise_alt(b) - CRUISE_TOL_M)
+    starts_ev = event_times(events, "mission_start", {u: tr["t_arm"] for u, tr in tracks.items()}) if events else {}
+    ends_ev = event_times(events, "mission_end", {u: tr["t_arm"] for u, tr in tracks.items()}) if events else {}
+    if len(starts_ev) == 2:
+        m0, src = max(starts_ev.values()), "mission_start olayi"
+    else:
+        # eski kayıt: her İHA'nın kendi uçuş irtifasına İLK ulaştığı anların sonuncusu (pratikte İHA-2)
+        reach = [tr["t"][np.argmax(tr["alt"] > cruise_alt(tr) - CRUISE_TOL_M)] for tr in (a, b)]
+        m0, src = max(reach), "irtifaya ilk ulasma (eski kayit)"
+    if len(ends_ev) == 2:
+        m1 = max(ends_ev.values())
+    else:
+        m1 = tt[np.where(cruise)[0][-1]] if cruise.any() else tt[-1]
+    mission = (tt >= m0) & (tt <= m1)
+    res["sep"] = {"t": tt, "h": h, "d3": d3, "dz": bal - aal, "mission": mission, "m0": m0, "m1": m1, "src": src}
+    res["phases"] = phase_verdict(d3[mission], GRID_DT_S)
     return res
+
+
+def phase_verdict(d, dt, min_m=SIM_MIN_SEPARATION_M, tol=CLOSE_TOL_M):
+    """Görev aşaması kuralı (separation.check_phases ile aynı): ilk kez min_m'yi geçene kadar başlangıç
+    aralığından daha yakına gelinmez; sonra min_m'nin altına düşülmez."""
+    if not len(d):
+        return None
+    d0 = float(d[0])
+    above = np.where(d >= min_m)[0]
+    clear = int(above[0]) if len(above) else None
+    limit = np.where(np.arange(len(d)) >= (clear if clear is not None else len(d)), min_m, d0 - tol)
+    bad = np.where(d < limit)[0]
+    return {"d0": d0, "clear_t": None if clear is None else clear * dt,
+            "min_before": float(d[:clear].min()) if clear else (float(d.min()) if clear is None else d0),
+            "min_after": float(d[clear:].min()) if clear is not None else None,
+            "below_after_s": float(dt * np.sum(d[clear:] < min_m)) if clear is not None else None,
+            "ok": not len(bad), "bad_t": float(bad[0] * dt) if len(bad) else None}
 
 
 def fmt_report(res, info, sources):
@@ -229,20 +272,23 @@ def fmt_report(res, info, sources):
             tot = sum(b - a for a, b in r["orca"])
             spans = ", ".join(f"{a - res['t0']:.1f}-{b - res['t0']:.1f} s" for a, b in r["orca"])
             L.append(f"  ORCA: {len(r['orca'])} kez, toplam {tot:.1f} s ({spans or '-'})")
-    s = res["sep"]
-    i, j = int(s["d3"].argmin()), int(s["h"].argmin())
-    dt = GRID_DT_S
-    L.append(f"\nIki IHA arasi (arm -> ilk disarm):")
-    L.append(f"  en kisa 3B {s['d3'][i]:.2f} m ({s['t'][i] - res['t0']:.1f}. s; yatay {s['h'][i]:.2f}, dz {s['dz'][i]:.2f})")
-    L.append(f"  en kisa yatay {s['h'][j]:.2f} m ({s['t'][j] - res['t0']:.1f}. s)")
-    if s["cruise"].any():
-        c = np.where(s["cruise"])[0]
-        k = c[s["d3"][c].argmin()]
-        L.append(f"  ikisi de ucus irtifasindayken en kisa 3B {s['d3'][k]:.2f} m ({s['t'][k] - res['t0']:.1f}. s; "
-                 f"yatay {s['h'][k]:.2f}, dz {s['dz'][k]:.2f}); 3B < {SIM_MIN_SEPARATION_M:.0f} m sure "
-                 f"{dt * np.sum(s['d3'][c] < SIM_MIN_SEPARATION_M):.1f} s")
-    L.append(f"  tum ucusta 3B < {SIM_MIN_SEPARATION_M:.0f} m sure {dt * np.sum(s['d3'] < SIM_MIN_SEPARATION_M):.1f} s "
-             "(kalkis ve irtifa ayari dahil; ORCA bu asamalarda calismaz)")
+    s, ph, t0 = res["sep"], res["phases"], res["t0"]
+    thr = SIM_MIN_SEPARATION_M
+    take = (s["t"] < s["m0"]) & (s["h"] >= 0)
+    land = s["t"] > s["m1"]
+    L.append(f"\nIki IHA arasi mesafe (gorev asamasi {s['m0'] - t0:.1f}-{s['m1'] - t0:.1f}. s, kaynak: {s['src']}):")
+    if take.any():
+        L.append(f"  Kalkis asamasi (bilgi, esik uygulanmaz): yatay aralik {s['h'][take].min():.2f}-{s['h'][take].max():.2f} m")
+    if land.any():
+        L.append(f"  Inis asamasi (bilgi, esik uygulanmaz): yatay aralik {s['h'][land].min():.2f}-{s['h'][land].max():.2f} m")
+    if ph:
+        head = "GUVENLI" if ph["ok"] else f"GUVENSIZ ({ph['bad_t']:.1f}. s'de yaklasiyor)"
+        if ph["clear_t"] is None:
+            clr = f"{thr:.0f} m'ye hic ulasmiyor (en kisa {ph['min_before']:.2f} m)"
+        else:
+            clr = (f"{ph['clear_t']:.1f}. s'de {thr:.0f} m'yi geciyor; o ana kadar en kisa {ph['min_before']:.2f} m, "
+                   f"sonra en kisa {ph['min_after']:.2f} m ({thr:.0f} m alti {ph['below_after_s']:.1f} s)")
+        L.append(f"  Gorev asamasi: {head}: baslangic 3B {ph['d0']:.2f} m; {clr} (sureler gorev basindan)")
     return "\n".join(L)
 
 
@@ -326,11 +372,16 @@ def plot_distance(res, path, title):
                            hatch=hatches.get(u, "xx"), linewidth=0)
             handles.append(Patch(facecolor=ORCA_COLOR, alpha=0.25, hatch=hatches.get(u, "xx"),
                                  edgecolor=ORCA_COLOR, label=f"ORCA etkin (İHA-{u})"))
+    m0, m1 = s["m0"] - t0, s["m1"] - t0
+    for a_, b_ in ((t[0], m0), (m1, t[-1])):
+        if b_ > a_:
+            ax.axvspan(a_, b_, facecolor=GRID, alpha=0.8, linewidth=0)
     ax.plot(t, s["d3"], color=INK, linewidth=1.6)
     ax.plot(t, s["h"], color=INK2, linewidth=1.2, linestyle=(0, (4, 2)))
-    ax.axhline(SIM_MIN_SEPARATION_M, color=ORCA_COLOR, linewidth=1.0, linestyle=(0, (1, 2)))
-    ax.annotate(f"{SIM_MIN_SEPARATION_M:.0f} m eşik", (t[-1], SIM_MIN_SEPARATION_M), xytext=(-4, 3),
+    ax.hlines(SIM_MIN_SEPARATION_M, m0, m1, color=ORCA_COLOR, linewidth=1.0, linestyles=[(0, (1, 2))])
+    ax.annotate(f"{SIM_MIN_SEPARATION_M:.0f} m eşik (görev aşaması)", (m1, SIM_MIN_SEPARATION_M), xytext=(-4, 3),
                 textcoords="offset points", ha="right", fontsize=8, color=INK)
+    handles.insert(0, Patch(facecolor=GRID, label="kalkış / iniş (eşik yok)"))
     handles = [Line2D([], [], color=INK, linewidth=1.6, label="3B mesafe"),
                Line2D([], [], color=INK2, linewidth=1.2, linestyle=(0, (4, 2)), label="yatay mesafe")] + handles
     ax.legend(handles=handles, loc="upper left", bbox_to_anchor=(1.01, 1.0), fontsize=8, frameon=False)

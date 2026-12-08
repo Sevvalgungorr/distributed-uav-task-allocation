@@ -23,7 +23,7 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 LOG_ROOT = PROJECT_ROOT / "logs"
 CSV_FIELDS = ("uav", "event", "px4_time_s", "mono_s", "wall_time", "x", "y", "alt")
-EVENTS = ("armed", "orca_start", "orca_end", "mission_end")
+EVENTS = ("armed", "mission_start", "orca_start", "orca_end", "mission_end")   # mission_start: görev aşaması başı
 
 
 class Px4Clock:
@@ -91,6 +91,20 @@ def read_events(csv_path):
                 r[k] = float(r[k]) if r.get(k) not in (None, "") else None
             r["uav"] = int(r["uav"])
             out.append(r)
+    return out
+
+
+def event_times(events, name, t_arm_ulog=None):
+    """{iha: an (ULog saati)} — belirli olayın her İHA için ilk zamanı (ör. mission_start)."""
+    armed = {e["uav"]: e for e in events if e["event"] == "armed"}
+    out = {}
+    for e in events:
+        if e["event"] != name or e["uav"] in out:
+            continue
+        if e["px4_time_s"] is not None:
+            out[e["uav"]] = e["px4_time_s"]
+        elif t_arm_ulog and e["uav"] in armed and e["uav"] in t_arm_ulog:
+            out[e["uav"]] = t_arm_ulog[e["uav"]] + (e["mono_s"] - armed[e["uav"]]["mono_s"])
     return out
 
 

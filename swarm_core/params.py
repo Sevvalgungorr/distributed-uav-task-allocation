@@ -65,9 +65,12 @@ TRACK_ERROR_M = 0.53      # Ölçülen en büyük yatay takip hatası (planlanan
                           #   docs/evidence/flight_2026-12-08 --ulog1 ... --ulog2 ... (report.txt).
 OBSTACLE_INFLATE_M = 0.92  # = UAV_RADIUS_M + TRACK_ERROR_M = 0,916 -> 0,92 m (yukarı yuvarlandı)
 
-# --- Kalkış noktaları (A6.3, 9 Aralık 2026) ---
-# BİZİM SEÇİMİMİZ (simülasyon güvenlik ayarı): iki İHA'nın kalkış noktaları arasındaki mesafe.
-# En az SIM_MIN_SEPARATION_M (10 m) olmalı (kullanıcı kararı). 11 m = ORCA bileşik yarıçapı
-# (2 × AVOID_RADIUS_M): görev başında ORCA İHA'ları "çarpışmış" görmez (8 Aralık uçuşunda 3 m aralıkla
-# görmüştü). Eski 3 m: fly_multi.LEGACY_SPAWN_SPACING_M.
-SIM_START_SPACING_M = 11.0
+# --- Kalkış noktaları ---
+# BİZİM SEÇİMİMİZ (simülasyon güvenlik ayarı; kullanıcı kararı 9 Aralık 2026): (0,0) ve (0,3), 3 m aralık.
+# Gerekçe: kalkışta İHA'lar birbirine yaklaşmaz, sabit 3 m aralıkta dikey yükselir; x500 çapı 2 × 0,386 =
+# 0,77 m (UAV_RADIUS_M), yani gövdeler arasında ~2,2 m boşluk kalır. Grøntved vd. 2023'te de bütün İHA'lar
+# ortak bir noktadan kalkar (§V, CLAUDE.md §13). SIM_MIN_SEPARATION_M (10 m) görev aşamasındaki
+# yakınlaşma içindir, kalkışa uygulanmaz (swarm_sim/separation.check_phases).
+# LEGACY: A6.3'te kısa süre 11 m denendi (aynı gün geri alındı); değer A6_3_START_SPACING_M.
+SIM_START_SPACING_M = 3.0
+A6_3_START_SPACING_M = 11.0
