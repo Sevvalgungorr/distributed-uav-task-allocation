@@ -46,15 +46,16 @@ def planned_routes(scenario_path, assignment, starts, reversed_flags=None):
     return out
 
 
-def safety_report(scenario_path, assignment, starts, reversed_flags=None):
-    """İki İHA'lı atama için separation.check sonucu."""
+def safety_report(scenario_path, assignment, starts, reversed_flags=None, dz=0.0):
+    """İki İHA'lı atama için separation.check sonucu; dz = iki İHA arasındaki irtifa farkı (m)."""
     r = planned_routes(scenario_path, assignment, starts, reversed_flags)
     u1, u2 = sorted(r)
-    return separation.check(r[u1], r[u2])
+    return separation.check(r[u1], r[u2], dz=dz)
 
 
 def describe(rep):
-    s = (f"kesisme {'VAR' if rep['crosses'] else 'yok'}, en kisa mesafe {rep['min_m']:.2f} m "
-         f"({rep['min_t_s']:.1f}. s), {separation.GRACE_S:.0f}. s sonrasi en kisa {rep['min_after_grace_m']:.2f} m "
+    s = (f"irtifa farki {rep['dz_m']:.1f} m, yatayda kesisme {'VAR' if rep['crosses'] else 'yok'}, "
+         f"en kisa 3B mesafe {rep['min_m']:.2f} m "
+         f"({rep['min_t_s']:.1f}. s), {separation.GRACE_S:.0f}. s sonrasi en kisa 3B {rep['min_after_grace_m']:.2f} m "
          f"(esik {separation.MIN_SEPARATION_M:.0f} m)")
     return ("GUVENLI: " if rep["ok"] else "GUVENSIZ: ") + s

@@ -337,5 +337,6 @@ cd ~/suruiha && source .venv/bin/activate
 python -m swarm_sim.fly_multi ~/suruiha/scenarios/AC10_0000.json --cbba corrected --tasks 1 2 3 4 25 44 43 41
 ```
 - Uçuşsuz deneme: `python -m swarm_viz.fake_mission --two --cbba corrected --tasks 1 2 3 4 25 44 43 41`.
-- Uçuştan önce mesafe kontrolü çalışır (`swarm_sim/separation.py`). Bu 8 görevde CBBA ataması **güvensiz** çıkıyor (en kısa mesafe 2,72 m); `fly_multi` uçmaz. Yalnızca simülasyonda bilerek uçmak için `--allow-close` (docs/cbba_plan.md A6.1).
+- İHA-2, İHA-1'den `--alt-step` m (varsayılan 5 m, `params.SIM_ALT_STEP_M`; simülasyon güvenlik ayarı) yukarıda uçar. Kalkıştan sonra "4b. Irtifa ayari" aşaması var.
+- Uçuştan önce 3B mesafe kontrolü çalışır (`swarm_sim/separation.py`, eşik 10 m). Bu 8 görevde CBBA ataması **5 m farkla da güvensiz** (9,53 m); `fly_multi` uçmaz. 6 m farkla güvenli (10,09 m): `--alt-step 6`. Yalnızca simülasyonda bilerek uçmak için `--allow-close` (docs/cbba_plan.md A6.1).
 - **SINIRLILIK: Çarpışmadan kaçınma yok.** İki İHA aynı irtifada uçar; güvenlik yalnızca görev seçimine dayanır. Yeni bir elle atama yapılmadan önce rotaların kesişmediği ve birbirinden uzak kaldığı kontrol edilmeli (`tests/test_fly_multi.py`'deki hesap). Güney şeritleri (83–80) bu yüzden reddedildi: İHA-1'in çaprazını kesiyor, mesafe ~1 m'ye iniyor. CBBA ataması da bu koşulu kendiliğinden sağlamaz; tezde sınırlılık olarak yazılacak.

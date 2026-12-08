@@ -34,3 +34,10 @@ CAPACITY_SCALABILITY_S = {  # D2/D3, İHA sayısı -> kapasite    [G Fig. 4–5 
 # D6 (Gazebo, 5 İHA): 600 s — MAKALEDE YOK, temkinli seçim (C7 karar 2): 5 İHA için
 # makalede kapasite yok; 4 İHA (750 s) ile 6 İHA (600 s) arasından daha kısıtlayıcı olanı.
 CAPACITY_D6_S = 600.0
+
+# --- Simülasyon güvenlik ayarları (iki İHA'lı Gazebo uçuşu, A6.1) ---
+# BİZİM SEÇİMİMİZ (simülasyon güvenlik ayarı): akademik kaynağı YOKTUR, deney parametresi DEĞİLDİR.
+# Çarpışmadan kaçınma olmadığı için (CLAUDE.md §15) iki İHA'yı farklı irtifada uçurmak ve uçuştan
+# önce 3 boyutlu mesafeyi kontrol etmek için kullanılır. CBBA atamasını ETKİLEMEZ.
+SIM_ALT_STEP_M = 5.0          # İHA-2'nin İHA-1'e (PX4 kalkış irtifası) göre ek irtifası (m)
+SIM_MIN_SEPARATION_M = 10.0   # kalkıştan GRACE_S sonra iki İHA arasındaki en kısa 3B mesafe (m)

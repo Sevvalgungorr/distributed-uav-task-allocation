@@ -1044,3 +1044,23 @@ Raporda iki karşılaştırma ayrı tablolarda verilir ve bu bölümdeki gözlem
   - **Neden:** Makalede iki İHA'nın başlangıcı ortak [G §V]; puan, İHA'ların birbirine göre konumunu ve zamanlamasını içermez. Kalkış noktalarının 3 m aralığı bizim test ayarımız.
   - **Sınırlılık (tezde yazılacak):** CBBA çakışmasız GÖREV ataması üretir, çakışmasız ROTA üretmez. Çarpışmadan kaçınma bu projenin kapsamında değil (CLAUDE.md §15).
   - **Seçenekler (karar kullanıcıda):** (1) `--allow-close` ile yalnızca simülasyonda bilerek uçmak; (2) kalkış düzenini değiştirmek: aynı iki görev kümesi İHA'lar arasında yer değiştirseydi (elle atamadaki düzen) rotalar kesişmiyor, 5. s sonrası en kısa 10,14 m (güvenli, eşiğin hemen üstünde); ancak kalkış noktaları değişince CBBA'nın yeni sonucu ayrıca kontrol edilmeli; (3) farklı uçuş irtifaları; (4) uçuş için başka bir görev alt kümesi.
+
+### A6.1 ek — farklı irtifa ve 3B mesafe kontrolü (kullanıcı kararı, 8 Aralık 2026: seçenek 3)
+
+- **Karar:** İHA-1 PX4 kalkış irtifasında (2,5 m), İHA-2 bunun **+5 m** üstünde uçar. Değer `params.SIM_ALT_STEP_M`, komut satırında `--alt-step`. Güvenlik kontrolü 3 boyutlu mesafeyle yapılır; eşik `params.SIM_MIN_SEPARATION_M = 10 m` aynen kalır. **İkisi de bizim seçimimiz (simülasyon güvenlik ayarı): akademik kaynağı yok, deney parametresi değil.** CBBA ataması değişmedi.
+- **Uçuş:** Kalkıştan sonra yeni aşama "4b. Irtifa ayari": iki İHA offboard'a geçer, İHA-2 bulunduğu yerde ek irtifaya çıkar (PX4 konum denetleyicisi). İki İHA da kendi irtifasına varmadan görevler başlamaz; böylece kontroldeki "irtifa farkı sabit" varsayımı uçuşta da sağlanır. Varış ölçütü 0,3 m ve dikey hız < 0,2 m/s (**test ayarı**).
+- **Kontrol (`swarm_sim/separation.py`):** 3B mesafe = sqrt(yatay² + dz²).
+  - dz = 0: eski ölçüt aynen (yatayda kesişme yok VE 5. s'den sonra ≥ 10 m).
+  - dz > 0: 5. s'den sonra 3B mesafe ≥ 10 m. Yatay kesişme yine raporlanır.
+- **Sonuç (8 görev, CBBA ataması):**
+
+  | İrtifa farkı | 5. s sonrası en kısa 3B mesafe (corrected / paper_compat) | Kontrol |
+  |---|---|---|
+  | 0 m | 8,11 / 8,15 m | güvensiz |
+  | **5 m (varsayılan)** | **9,53 / 9,56 m** | **güvensiz** |
+  | 6 m | 10,09 / 10,12 m | güvenli (eşiğin hemen üstü) |
+
+  Eşik için gereken en küçük fark: sqrt(10² − 8,11²) = 5,85 m. Elle atama (A0.4.2) 5 m'de güvenli (sqrt(10,3² + 5²) = 11,4 m).
+- **Sınırlılıklar:**
+  1. Yatay kesişme noktasında (İHA-2'nin kalkış noktası (0,3)) iki rota arasındaki 3B mesafe yalnızca dz'dir. Gerçek uçuşta zamanlama modelden saparsa en zayıf nokta burasıdır.
+  2. **Tarama genişliği:** Görselde ve hesapta şerit genişliği 3 m kalır (veri seti: "sweep-width of 3 meters", CoverageTasks README; `viz_config.FOOTPRINT_DIAMETER_M`). Gerçek bir kamerada yerdeki görüş genişliği irtifayla orantılı büyür (sabit görüş açısında genişlik = 2·h·tan(FOV/2)). Bu nedenle farklı irtifada uçan iki İHA'nın gerçek tarama genişliği aynı olmaz; veri setindeki 3 m'lik şerit aralığı yalnızca tek bir irtifa için doğrudur. Bu projede tarama genişliği değiştirilmedi; tezde sınırlılık olarak yazılacak.

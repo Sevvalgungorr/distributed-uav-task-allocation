@@ -77,6 +77,69 @@ def test_fly_multi_args():
             fly_multi.parse_args(bad)
 
 
+# ---------- farklı irtifa + 3B mesafe (simülasyon güvenlik ayarı, params.py) ----------
+def test_sim_safety_params_are_ours():
+    from swarm_core import params
+    assert params.SIM_ALT_STEP_M == 5.0 and params.SIM_MIN_SEPARATION_M == 10.0
+    assert separation.MIN_SEPARATION_M == params.SIM_MIN_SEPARATION_M
+
+
+def test_3d_distance_adds_altitude_difference():
+    """Yatay 3 m (iki başlangıç), dz = 4 m -> 3B mesafe 5 m (3-4-5 üçgeni)."""
+    d = separation.separation_over_time([(0.0, 0.0)], [(0.0, 3.0)], dz=4.0)
+    assert d == [pytest.approx(5.0)]
+
+
+# 5. s sonrası en kısa 3B mesafe (m): corrected / paper_compat (görev sırası biraz farklı)
+AFTER = {0.0: (8.11, 8.15), 5.0: (9.53, 9.56), 6.0: (10.09, 10.12)}
+
+
+@pytest.mark.parametrize("dz,ok", [(0.0, False), (5.0, False), (6.0, True)])
+def test_cbba_8_tasks_with_altitude_step(alloc, dz, ok):
+    """corrected: 5. s sonrası en kısa YATAY mesafe 8,11 m (aynı an). 3B = sqrt(8,11² + dz²):
+        dz = 5 -> sqrt(65,77 + 25) = 9,53 m < 10 -> güvensiz
+        dz = 6 -> sqrt(65,77 + 36) = 10,09 m >= 10 -> güvenli (eşiğin hemen üstü)
+    Eşik 10 m için gereken en küçük dz = sqrt(100 − 65,77) = 5,85 m.
+    paper_compat: yatay 8,15 m -> 9,56 / 10,12 m; sonuç aynı (5 m güvensiz, 6 m güvenli).
+    Yatay kesişme (İHA-2'nin kalkış noktası (0,3)) her durumda raporlanır."""
+    rep = cbba_assign.safety_report(SCENARIO, alloc.assignment, STARTS, alloc.reversed, dz=dz)
+    assert rep["ok"] is ok and rep["crosses"] is True
+    after = AFTER[dz][0 if alloc.mode == "corrected" else 1]
+    assert rep["min_after_grace_m"] == pytest.approx(after, abs=0.01)
+
+
+def test_manual_default_safe_with_altitude_step():
+    rep = cbba_assign.safety_report(SCENARIO, fly_multi.DEFAULT_ASSIGNMENT, STARTS, dz=5.0)
+    assert rep["ok"] is True and rep["min_after_grace_m"] == pytest.approx((10.3 ** 2 + 25) ** 0.5, abs=0.1)
+
+
+def test_alt_step_args_and_offsets():
+    assert fly_multi.parse_args([SCENARIO, "--cbba", "corrected"]).alt_step == 5.0
+    assert fly_multi.parse_args([SCENARIO, "--cbba", "corrected", "--alt-step", "6"]).alt_step == 6.0
+    with pytest.raises(SystemExit):
+        fly_multi.parse_args([SCENARIO, "--cbba", "corrected", "--alt-step", "-1"])
+    assert fly_multi.alt_offsets(5.0) == [0.0, 5.0]
+
+
+def test_climb_in_place_holds_position_and_waits_for_altitude():
+    """İHA (n=1, e=2) noktasında 2,5 m'de; hedef down = −7,5 (7,5 m). Yatay konum değişmeden yükselir."""
+    from types import SimpleNamespace as NS
+    downs = iter([-2.5, -5.0, -7.45, -7.48])
+    sent = []
+
+    class Tel:
+        async def position_velocity_ned(self):
+            d = next(downs, -7.5)
+            return NS(position=NS(north_m=1.0, east_m=2.0, down_m=d), velocity=NS(down_m_s=0.0 if d < -7.4 else -1.0))
+
+    class Off:
+        async def set_position_ned(self, sp):
+            sent.append((sp.north_m, sp.east_m, sp.down_m))
+
+    asyncio.run(fly_multi.climb_in_place(Tel(), Off(), -7.5, 0.0))
+    assert sent and all(x == (1.0, 2.0, -7.5) for x in sent)
+
+
 def test_fly_multi_refuses_unsafe_before_connecting(monkeypatch, alloc, capsys):
     """Güvensiz atamada main, MAVSDK'ya hiç dokunmadan döner."""
     def boom(*a, **k):
@@ -86,7 +149,8 @@ def test_fly_multi_refuses_unsafe_before_connecting(monkeypatch, alloc, capsys):
     lists = [alloc.assignment[1], alloc.assignment[2]]
     revs = [alloc.reversed[1], alloc.reversed[2]]
     asyncio.run(fly_multi.main(SCENARIO, lists, "cbba", revs))
-    assert "ucus baslatilmadi" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "ucus baslatilmadi" in out and "irtifa farki 5.0 m" in out      # varsayılan dz = 5 m: 9,53 m < 10
 
 
 # ---------- fake_mission / görselleştirme ----------

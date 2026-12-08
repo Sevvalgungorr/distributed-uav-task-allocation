@@ -322,3 +322,9 @@ Yeni özellikler eklendikçe bu dosyanın sonuna yazılır.
 - **Çıkan sonuç:** 8 görevde CBBA, elle yaptığımız atamanın tersini seçti. (0,0)'daki İHA kuzeye giderken diğer İHA'nın kalkış noktasının üstünden geçiyor; en kısa mesafe 2,7 m.
 - **Nedeni:** Makalede iki İHA aynı noktadan kalkıyor ve algoritma İHA'ların birbirine çarpıp çarpmayacağını hiç hesaba katmıyor. Görevleri çakışmasız paylaştırmak, rotaların güvenli olması anlamına gelmiyor.
 - **Hocaya nasıl anlatırım:** "CBBA bir görevin iki İHA'ya birden verilmesini önlüyor, ama iki İHA'nın havada yaklaşmasını önlemiyor. Bunu uçuştan önce otomatik kontrol ediyoruz ve tezde sınırlılık olarak yazıyoruz."
+
+### 5.10 İki İHA'yı farklı irtifada uçurmak (8 Aralık 2026)
+- **Ne değişti:** İHA-2 artık İHA-1'den 5 m yukarıda uçuyor. Kalkıştan sonra önce bulunduğu yerde yükseliyor; iki İHA da kendi irtifasına ulaşınca görevler başlıyor. Güvenlik kontrolü artık 3 boyutlu mesafeye bakıyor, eşik yine 10 m. 5 m ve 10 m bizim seçtiğimiz simülasyon güvenlik ayarları; makaleden gelmiyor.
+- **Sonuç:** CBBA'nın 8 görevlik atamasında İHA'lar 5. saniyeden sonra yatayda 8,11 m'ye kadar yaklaşıyor. 5 m yükseklik farkıyla 3 boyutlu mesafe √(8,11² + 5²) = 9,53 m oluyor ve eşiğin altında kalıyor. 6 m farkla 10,09 m oluyor ve eşiği geçiyor.
+- **Sınırlılık:** Görselde tarama genişliği veri setindeki gibi 3 m kalıyor. Gerçek bir kamera daha yüksekten daha geniş bir alan görür; yani farklı irtifada uçan iki İHA'nın gerçek tarama genişliği aynı olmaz.
+- **Hocaya nasıl anlatırım:** "Algoritma çarpışmayı hesaba katmadığı için simülasyonda İHA'ları farklı irtifalara ayırdım ve uçuştan önce 3 boyutlu mesafeyi otomatik kontrol ediyorum. Bu bir güvenlik ayarı, deneyin parçası değil."

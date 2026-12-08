@@ -88,6 +88,8 @@ def cli():
     p.add_argument("--uav", type=int, default=1, help="Sistem ID (renk: 1 mavi, 2 turuncu)")
     p.add_argument("--step", type=float, default=STEP_S, help="olaylar arasi bekleme, s (test ayari)")
     p.add_argument("--two", action="store_true", help="iki IHA: fly_multi.DEFAULT_ASSIGNMENT ve baslangiclari")
+    p.add_argument("--alt-step", type=float, default=None,
+                   help="--cbba ile: IHA-2 ek irtifasi, m (varsayilan params.SIM_ALT_STEP_M); yalnizca mesafe kontrolu")
     p.add_argument("--cbba", choices=("paper_compat", "corrected"),
                    help="--two ile: atamayi CBBA yapsin (--tasks verilmezse DEFAULT_ASSIGNMENT'taki 8 gorev)")
     a = p.parse_args()
@@ -99,8 +101,10 @@ def cli():
         al = cbba_assign.plan_cbba(a.scenario, ids, [starts[1], starts[2]], a.cbba)
         print(f"CBBA ({a.cbba}): {al.iterations} tur; rota sureleri "
               f"{ {u: round(c, 1) for u, c in al.route_costs.items()} } s")
+        from swarm_core.params import SIM_ALT_STEP_M
+        dz = SIM_ALT_STEP_M if a.alt_step is None else a.alt_step
         print("Mesafe kontrolu: " + cbba_assign.describe(
-            cbba_assign.safety_report(a.scenario, al.assignment, starts, al.reversed)))
+            cbba_assign.safety_report(a.scenario, al.assignment, starts, al.reversed, dz=dz)))
         run_two(a.scenario, al.assignment, starts, source="cbba", reversed_flags=al.reversed)
     elif a.two:
         from swarm_sim.fly_multi import DEFAULT_ASSIGNMENT, start_points

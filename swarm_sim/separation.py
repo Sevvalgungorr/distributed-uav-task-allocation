@@ -4,20 +4,22 @@
 seçimine dayanır. Bu modül, tests/test_fly_multi.py'de elle atama için yapılan hesabı uçuş koduna
 taşır; CBBA ataması da bu koşulu kendiliğinden sağlamaz (docs/cbba_plan.md A0.4.2, A6).
 
-Model: iki İHA aynı anda kalkar ve rotalarını makaledeki hız rampasıyla uçar
+Model: iki İHA aynı anda yola çıkar ve rotalarını makaledeki hız rampasıyla uçar
 (v_max = 3 m/s, a_max = 1 m/s², her köşede tam duruş; Grøntved vd. 2023, swarm_core/params.py).
-Eşikler TEST AYARIDIR (akademik kaynağı yok, deney parametresi değildir).
+İrtifa farkı dz sabittir: fly_multi, iki İHA da kendi irtifasına çıkmadan görevlere başlamaz.
+Mesafe 3 boyutludur: sqrt(yatay² + dz²).
+Eşik ve irtifa farkı BİZİM SEÇİMİMİZ (simülasyon güvenlik ayarı, params.py); GRACE_S ve DT test ayarı.
 """
 
 import math
 
 from shapely.geometry import LineString
 
-from swarm_core.params import A_MAX_MS2, V_MAX_MS
+from swarm_core.params import A_MAX_MS2, SIM_MIN_SEPARATION_M, V_MAX_MS
 
 DT = 0.1                    # zaman adımı (s), test ayarı
 GRACE_S = 5.0               # kalkıştan sonra bu süre boyunca yakınlık sayılmaz (yerdeki 3 m aralık), test ayarı
-MIN_SEPARATION_M = 10.0     # GRACE_S'den sonra en az bu kadar mesafe, test ayarı
+MIN_SEPARATION_M = SIM_MIN_SEPARATION_M   # bizim seçimimiz (simülasyon güvenlik ayarı), params.py
 
 
 def ramp_positions(points, v=V_MAX_MS, a=A_MAX_MS2, dt=DT):
@@ -44,23 +46,29 @@ def ramp_positions(points, v=V_MAX_MS, a=A_MAX_MS2, dt=DT):
     return out or [tuple(points[0])]
 
 
-def separation_over_time(r1, r2, dt=DT):
-    """Aynı anda yola çıkan iki İHA arasındaki mesafe, dt aralıklı (biten İHA yerinde bekler)."""
+def separation_over_time(r1, r2, dt=DT, dz=0.0):
+    """Aynı anda yola çıkan iki İHA arasındaki 3B mesafe, dt aralıklı (biten İHA yerinde bekler)."""
     p1, p2 = ramp_positions(r1, dt=dt), ramp_positions(r2, dt=dt)
     n = max(len(p1), len(p2))
     p1 += [p1[-1]] * (n - len(p1))
     p2 += [p2[-1]] * (n - len(p2))
-    return [math.dist(a, b) for a, b in zip(p1, p2)]
+    return [math.hypot(math.dist(a, b), dz) for a, b in zip(p1, p2)]
 
 
-def check(r1, r2, grace_s=GRACE_S, min_m=MIN_SEPARATION_M, dt=DT):
-    """Döner: {"ok", "crosses", "min_after_grace_m", "min_m", "min_t_s"}.
+def check(r1, r2, grace_s=GRACE_S, min_m=MIN_SEPARATION_M, dt=DT, dz=0.0):
+    """Döner: {"ok", "crosses", "dz_m", "min_after_grace_m", "min_m", "min_t_s"}.
 
-    ok = rotalar kesişmiyor VE grace_s'den sonra mesafe hep >= min_m.
+    crosses: rotalar YATAY düzlemde kesişiyor mu.
+    dz = 0 (aynı irtifa): ok = yatayda kesişme yok VE grace_s'den sonra mesafe hep >= min_m
+                          (A0.4.2'deki ölçüt, değişmedi).
+    dz > 0 (farklı irtifa): 3B rotalar kesişmez; ok = grace_s'den sonra 3B mesafe hep >= min_m.
+        Yatay kesişme yine raporlanır: kesişme noktasında 3B mesafe yalnızca dz'dir; gerçek uçuşta
+        zamanlama modelden saparsa en zayıf nokta burasıdır (belgede sınırlılık).
     """
     crosses = len(r1) > 1 and len(r2) > 1 and LineString(r1).intersects(LineString(r2))
-    d = separation_over_time(r1, r2, dt)
+    d = separation_over_time(r1, r2, dt, dz)
     i = min(range(len(d)), key=d.__getitem__)
     after = d[int(grace_s / dt):] or [d[-1]]
-    return {"ok": (not crosses) and min(after) >= min_m, "crosses": crosses,
+    ok = min(after) >= min_m and (dz > 0 or not crosses)
+    return {"ok": ok, "crosses": crosses, "dz_m": dz,
             "min_after_grace_m": min(after), "min_m": d[i], "min_t_s": i * dt}
