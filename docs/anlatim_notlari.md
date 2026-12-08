@@ -376,3 +376,10 @@ Yeni özellikler eklendikçe bu dosyanın sonuna yazılır.
 - **Uçuş kaydı:** fly_multi her ORCA başlangıcını ve bitişini PX4'ün saatiyle bir CSV dosyasına yazıyor. `tools/flight_report.py` bu dosyayı PX4 kayıtlarıyla birleştirip rapor ve iki şekil üretiyor: yukarıdan bakış, zaman–mesafe.
 - **ORCA ve engeller:** ORCA şu an engelleri bilmiyor. Makalenin 5.4 bölümü engellerin nasıl ekleneceğini anlatıyor (engel kısıtı hiç gevşetilmez, kaçınmanın tamamı İHA'da). Bu, ayrı bir adım (A6.4) olarak planlandı.
 
+### 5.17 Kalkış noktaları yine (0,0) ve (0,3); mesafe kontrolü aşamalara ayrıldı (9 Aralık 2026)
+- **11 m aralık kararı geri alındı.** Kalkışta İHA'lar birbirine doğru gitmiyor, 3 m arayla dümdüz yukarı çıkıyor (İHA'nın çapı ~0,77 m). Makalede de herkes aynı noktadan kalkıyor. 10 m güvenlik eşiği, görev sırasında birbirine yaklaşmayı ölçmek için.
+- **Kontrol artık iki aşamalı:**
+  - *Kalkış:* yalnızca bilgi verilir ("yatay aralık 3 m").
+  - *Görev:* İHA'lar 10 m'yi aşana kadar başlangıçtakinden daha fazla yaklaşmamalı, aştıktan sonra da 10 m'nin altına inmemeli. Görev başındaki 5,8 m kalkıştan kaldığı için tek başına hata sayılmıyor.
+- **CBBA yine aynı atamayı veriyor** (İHA-1: 25, 44, 43, 41; İHA-2: 1, 2, 4, 3). Rotalar tek bir noktada kesişiyor: İHA-2'nin kalkış noktası (0, 3). İHA-2 oradan ayrıldıktan 2,4 s sonra İHA-1 aynı noktanın 5 m altından geçiyor; mesafe 5,83 m'den 5,68 m'ye iniyor. Kontrol bunu uyarı olarak gösteriyor, uçuşta ORCA açık.
+

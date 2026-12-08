@@ -16,11 +16,10 @@ IHA-2: ucus 181 s, en yuksek irtifa 7.57 m
   yol uzunlugu: planlanan 167.4 m, ucus irtifasinda uculan 173.8 m
   takip hatasi (ORCA ve sonrasi haric, 15911 olcum): ort 0.06, %95 0.26, en buyuk 0.53 m
 
-Iki IHA arasi (arm -> ilk disarm):
-  en kisa 3B 2.96 m (7.5. s; yatay 2.96, dz -0.03)
-  en kisa yatay 2.96 m (7.4. s)
-  ikisi de ucus irtifasindayken en kisa 3B 5.31 m (17.6. s; yatay 2.99, dz 4.38); 3B < 10 m sure 3.2 s
-  tum ucusta 3B < 10 m sure 20.8 s (kalkis ve irtifa ayari dahil; ORCA bu asamalarda calismaz)
+Iki IHA arasi mesafe (gorev asamasi 18.9-168.0. s, kaynak: irtifaya ilk ulasma (eski kayit)):
+  Kalkis asamasi (bilgi, esik uygulanmaz): yatay aralik 2.96-3.04 m
+  Inis asamasi (bilgi, esik uygulanmaz): yatay aralik 98.60-98.81 m
+  Gorev asamasi: GUVENLI: baslangic 3B 5.68 m; 1.9. s'de 10 m'yi geciyor; o ana kadar en kisa 5.68 m, sonra en kisa 10.35 m (10 m alti 0.0 s) (sureler gorev basindan)
 
 Sekiller: /home/sevval/suruiha/docs/figures/flight_2026-12-08_top.png
           /home/sevval/suruiha/docs/figures/flight_2026-12-08_distance.png

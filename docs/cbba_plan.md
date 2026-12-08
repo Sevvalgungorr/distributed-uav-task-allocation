@@ -1334,7 +1334,7 @@ Durum: **not; ayrıntılı A5 planı (paket kaybı D4, İHA arızası ve lider k
 | 2b | ORCA aralıkları kayıttan tahmin edilmez; fly_multi yazar | `swarm_sim/flight_log.py` → `logs/flight_<zaman>/orca_events.csv` | PX4 saati: MAVLink ATTITUDE `time_boot_ms` (MAVSDK `attitude_euler().timestamp_us`); yedek: arm anından hizalama |
 | 2c | Gazebo'da iz ve rota aynı yükseklikte | `viz_config.TRAIL_Z_M = ROUTE_Z_M = 0,10 m` (zemin) | Görselleştirme ayarı. Zemin seçildi, çünkü iz gri şeritlerin ve engel tabanlarının tam üstüne düşüyor |
 | 3 | corrected modda uçuştaki geçiş yolları engeller dışa büyütülerek; paper_compat aynen %95 | `Environment(obstacle_inflate_m=...)`, `cbba_assign.flight_inflate_m` | Lozano-Pérez, T. (1983). Spatial planning: A configuration space approach. *IEEE Trans. Computers*, C-32(2), 108–120. DOI 10.1109/TC.1983.1676196 (doi.org kaydından doğrulandı) |
-| 4 | Kalkış noktaları ≥ 10 m arayla; CBBA yeniden çalıştırılır | `params.SIM_START_SPACING_M = 11`, `uav_model --spacing` varsayılanı | **Bizim seçimimiz** (aşağıda) |
+| 4 | ~~Kalkış noktaları ≥ 10 m arayla~~ **geri alındı (aynı gün):** (0,0), (0,3) | `params.SIM_START_SPACING_M = 3` | **Bizim seçimimiz** (aşağıda, "A6.3 ek") |
 | 5 | ORCA'ya engel kısıtı: şimdi kod yok, ayrı adım | A6.4 (aşağıda) | van den Berg vd. 2011 §5.4 (tam metinden doğrulandı) |
 
 **Büyütme miktarı** `params.OBSTACLE_INFLATE_M = 0,92 m` = İHA yarıçapı + ölçülen takip hatası:
@@ -1345,9 +1345,9 @@ Durum: **not; ayrıntılı A5 planı (paket kaybı D4, İHA arızası ve lider k
 - Şerit uçları engel kenarlarında olduğu için büyütülmüş engelin içinde kalır. `snap_out` bunları kenarın dışına taşır; son birkaç on santimetre şerit başına düz gidilir. AC10'da bütün şerit uçlarına yol bulunuyor ve hiçbiri gerçek engele girmiyor (test).
 - **CBBA puanı değişmez** (%95 ortamla hesaplanır). Uçulan yol, puanın varsaydığından biraz uzun olur; tezde yazılacak.
 
-**Uçulan yolun uzaması** (8 görev, 11 m kalkış aralığı, corrected): İHA-1 173,6 → 181,1 m (+7,4 m, %4,3); İHA-2 302,9 → 310,4 m (+7,5 m, %2,5). AC10'da kalkıştan şerit uçlarına: ortalama +2,0 m, en çok +8,2 m.
+**Uçulan yolun uzaması** (8 görev, corrected): geçerli (0,0)/(0,3) ile İHA-1 313,9 → 321,4 m (+7,5 m, %2,4); İHA-2 167,4 → 174,9 m (+7,5 m, %4,5). (11 m denemesinde: +7,4 m / +7,5 m.) AC10'da kalkıştan şerit uçlarına: ortalama +2,0 m, en çok +8,2 m.
 
-**Kalkış aralığı 11 m: bizim seçimimiz (simülasyon güvenlik ayarı).**
+**LEGACY — Kalkış aralığı 11 m (A6.3'te denendi, aynı gün geri alındı; bkz. "A6.3 ek").**
 - En az 10 m (kullanıcı kararı, güvenlik eşiği).
 - 11 m, ORCA'nın bileşik yarıçapına (2 × 5,5 m) eşit. Görev başında ORCA İHA'ları "çarpışmış" görmez: 8 Aralık'ta 3 m aralık ve 4,8 m irtifa farkıyla yatay bileşik yarıçap 9,9 m'ydi, İHA'lar 3 m aradaydı.
 - Eski 3 m: `fly_multi.LEGACY_SPAWN_SPACING_M`. A0.4.2 testleri bu değerle duruyor.
@@ -1395,4 +1395,41 @@ Durum: **not; ayrıntılı A5 planı (paket kaybı D4, İHA arızası ve lider k
 3. Parametreler: τ_engel (makale yalnızca "daha küçük" diyor; değer **bizim seçimimiz**, ör. 2 s, gerekçesiyle) ve yalnızca bu mesafedeki kenarlar (performans).
 4. Testler: (a) engel yokken davranış A6.2 ile aynı; (b) iki İHA kaçınırken biri engel kenarına doğru itilince engele girmez; (c) engele doğru tercih edilen hızda durur, içeri girmez.
 5. Sonra Gazebo uçuşu + `flight_report` ile ORCA sırasında engel ihlali ölçümü.
+
+### A6.3 ek — Kalkış noktaları geri alındı; mesafe kontrolü aşamalara ayrıldı (9 Aralık 2026)
+
+**Karar (kullanıcı):** İHA'lar yine (0,0) ve (0,3)'ten kalkar. `params.SIM_START_SPACING_M = 3`, **bizim seçimimiz** (simülasyon güvenlik ayarı). Gerekçe:
+- Kalkışta İHA'lar birbirine yaklaşmaz, sabit 3 m aralıkta dikey yükselir. x500 çapı 2 × 0,386 = 0,77 m (`UAV_RADIUS_M`, PX4 model dosyası), gövdeler arasında ~2,2 m boşluk kalır.
+- Grøntved vd. 2023'te de bütün İHA'lar ortak bir noktadan kalkar (§V; CLAUDE.md §13).
+- 10 m eşik (`SIM_MIN_SEPARATION_M`) görev uçuşu sırasındaki yakınlaşma içindir.
+
+11 m değeri `params.A6_3_START_SPACING_M` olarak duruyor (LEGACY); testleri geçmiş kayıt olarak kaldı. Engel güvenlik payı (0,92 m), ORCA kaydı ve şekiller değişmedi.
+
+**Mesafe kontrolü aşamalara ayrıldı.** Uçuş öncesinde `separation.check_phases` (`fly_multi`, `fake_mission`), uçuş sonrasında `flight_report.phase_verdict` aynı kuralı uygular:
+
+| Aşama | Ne zaman | Kural |
+|---|---|---|
+| Kalkış | arm → İHA-2 kendi irtifasına ulaşır (`mission_start` olayı) | Eşik **uygulanmaz**; yatay aralık **bilgi** olarak raporlanır |
+| Görev | `mission_start` → son `mission_end` | 10 m eşik yakınlaşmaya uygulanır (aşağıda) |
+| İniş | son `mission_end` → disarm | Eşik uygulanmaz; yatay aralık bilgi |
+
+**Görev aşaması kuralı (bizim seçimimiz; kullanıcının "10 m eşik yakınlaşma için" gerekçesinden):**
+- Görev başında iki İHA hâlâ kalkış noktalarının üstündedir. Mesafe d0 = √(3² + 5²) = 5,83 m kalkıştan devralınır; bu bir yakınlaşma değildir ve tek başına ihlal sayılmaz.
+- Mesafe ilk kez 10 m'yi geçene kadar d0'dan daha yakına gelinmemeli (tolerans: uçuş öncesinde 0,01 m, kayıtta ölçüm gürültüsü için 0,05 m).
+- 10 m'yi geçtikten sonra mesafe 10 m'nin altına düşmemeli.
+- Neden düz "görevde hep ≥ 10 m" değil: 3 m'lik kalkış aralığı ve 5 m irtifa farkıyla bu kural her uçuşu, rotalar hiç yaklaşmasa bile ilk anda ihlal sayardı.
+- Eski kontrol (`separation.check`, 5 s bekleme payı) LEGACY olarak duruyor.
+
+**CBBA (0,0)/(0,3) ile yeniden** (8 görev, 1200 s):
+- **corrected:** İHA-1 25, 44, 43, 41; İHA-2 1, 2, 4, 3 (1 ve 2 ters). Önceki atamanın aynısı.
+- **paper_compat:** İHA-1 25, 44, 43, 41; İHA-2 1, 3, 2, 4.
+- **Rotaların kesişmesi** (iki modda da): tek kesişme noktası **(0,00, 3,00)**, yani İHA-2'nin kalkış noktası. İHA-2 görev başında (0. s) oradan ayrılır; İHA-1 kuzeye giderken 2,4. s'de aynı noktanın 5 m altından geçer.
+- **Uçuş öncesi kontrol: GÜVENSİZ** (yalnızca uyarı). Mesafe 0,4. s'den itibaren başlangıçtaki 5,83 m'nin altına iner, en az 5,68 m (0,15 m yakınlaşma). 5,2. s'de 10 m'yi geçer, sonra en az 10,19 m. ORCA uçuşta açık.
+- **Elle atama (A0.4.2): GÜVENLİ.** 4,4. s'de 10 m'yi geçer, sonra en az 10,15 m; kesişme yok.
+
+**8 Aralık uçuşu yeni kurala göre** (`docs/evidence/flight_2026-12-08/report.txt`):
+- Kalkışta yatay aralık 2,96–3,04 m (bilgi).
+- Görev aşaması arm'dan 18,9 s sonra başlıyor. Bu eski kayıtta `mission_start` olayı yok; başlangıç, her İHA'nın uçuş irtifasına (ortanca irtifa − 0,3 m) ilk ulaştığı anlardan sonuncusu alındı.
+- Görev aşaması **GÜVENLİ**: başlangıçta 5,68 m, 1,9. s'de 10 m'yi geçiyor, sonra en az 10,35 m.
+- Şekil (b) kalkış/iniş aralıklarını gri gölgeliyor; 10 m eşik çizgisi yalnızca görev aşamasında.
 

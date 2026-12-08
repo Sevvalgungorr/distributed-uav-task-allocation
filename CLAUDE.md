@@ -307,7 +307,7 @@ python -m swarm_sim.fly_task ~/suruiha/scenarios/AC10_0000.json --tasks 1 2 3 4
 Terminal 0 aynı. Sonra:
 
 ```bash
-# Terminal 1 — iki büyük model: x500_vis_0 -> (0,0), x500_vis_1 -> (0,11)  (A6.3: 11 m aralık; eski 3 m için --spacing 3)
+# Terminal 1 — iki büyük model: x500_vis_0 -> (0,0), x500_vis_1 -> (0,3)
 cd ~/suruiha && source .venv/bin/activate
 python -m swarm_viz.uav_model --count 2
 
@@ -338,8 +338,8 @@ python -m swarm_sim.fly_multi ~/suruiha/scenarios/AC10_0000.json --cbba correcte
 ```
 - Uçuşsuz deneme: `python -m swarm_viz.fake_mission --two --cbba corrected --tasks 1 2 3 4 25 44 43 41`.
 - İHA-2, İHA-1'den `--alt-step` m (varsayılan 5 m, `params.SIM_ALT_STEP_M`; simülasyon güvenlik ayarı) yukarıda uçar. Kalkıştan sonra "4b. Irtifa ayari" aşaması var.
-- Uçuştan önce 3B mesafe kontrolü çalışır (`swarm_sim/separation.py`, eşik 10 m); kontrol **yalnızca uyarır**, uçuşu engellemez. Eski 3 m kalkış aralığında bu 8 görev eşiğin altındaydı (9,53 m); A6.3'ten beri (11 m aralık) güvenli: 12,08 m.
-- **A6.3 (9 Aralık 2026):** Kalkış noktaları (0,0) ve (0,11) (`params.SIM_START_SPACING_M`, bizim seçimimiz). corrected modda uçuştaki geçiş yolları engeller 0,92 m dışa büyütülerek hesaplanır (`params.OBSTACLE_INFLATE_M`, Lozano-Pérez 1983); uçuştan önce rotanın ne kadar uzadığı yazdırılır. Gazebo'da iz ve rota zeminde, aynı yükseklikte çizilir.
+- Uçuştan önce mesafe kontrolü çalışır (`separation.check_phases`); **yalnızca uyarır**, uçuşu engellemez. İki aşama: *kalkış* (yatay aralık 3 m, yalnızca bilgi) ve *görev* (10 m eşik yakınlaşmaya: 10 m'yi aşana kadar görev başındaki 5,83 m'den daha yakına gelinmez, sonra 10 m'nin altına inilmez). Bu 8 görevde CBBA rotaları İHA-2'nin kalkış noktası (0,3)'te kesişir; mesafe 5,68 m'ye iner, yani GUVENSIZ uyarısı beklenir.
+- **A6.3 (9 Aralık 2026):** Kalkış noktaları (0,0) ve (0,3) (`params.SIM_START_SPACING_M`, bizim seçimimiz; aynı gün denenen 11 m geri alındı). corrected modda uçuştaki geçiş yolları engeller 0,92 m dışa büyütülerek hesaplanır (`params.OBSTACLE_INFLATE_M`, Lozano-Pérez 1983); uçuştan önce rotanın ne kadar uzadığı yazdırılır. Gazebo'da iz ve rota zeminde, aynı yükseklikte çizilir.
 - **Uçuş sonrası rapor ve şekiller:** fly_multi `logs/flight_<zaman>/` yazar (run.json + orca_events.csv). Uçuştan sonra:
   ```bash
   cd ~/suruiha && source .venv/bin/activate
