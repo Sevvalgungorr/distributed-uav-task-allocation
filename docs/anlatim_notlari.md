@@ -249,3 +249,43 @@ Yeni özellikler eklendikçe bu dosyanın sonuna yazılır.
   - A'nın ilk "ters" kararı uçlarını değiştirmiyor; bu, K18'deki gözlemle aynı.
   - Kapasite 29 s iken yalnızca C ekleniyor. Kapasite 30 s iken A da ekleniyor ve rota 49,76 s'ye çıkıyor, yani kapasite aşılıyor; bu yazarların davranışı.
 - **Hocaya nasıl anlatırım:** "Her İHA kendi başına teklif veriyor; merkezde karar veren kimse yok. Bir sonraki adımda İHA'lar teklifleri birbirine gönderip Choi'nin tablosundaki kurallarla anlaşacak."
+
+### 5.5 Düzeltilmiş mod (`corrected`) demet oluşturmada ne yapıyor (8 Aralık 2026)
+- **Neden:** Makaleyle karşılaştırma modu (`paper_compat`), yazarların kodundaki davranışları aynen taklit ediyor. Bunların bazıları gerçek bir İHA'da kabul edilemez. En önemlisi: yazarların kodunda kapasite görev eklenmeden önce kontrol ediliyor, bu yüzden son eklenen görevle rota kapasiteyi aşabiliyor. Gerçek bir İHA'da batarya sınırı aşılamaz.
+- **Ne değişti:**
+
+  | | Makaleyle karşılaştırma modu | Düzeltilmiş mod |
+  |---|---|---|
+  | Kapasite | Eklemeden önce bakılır, aşılabilir | Görev eklendikten sonraki rota süresi kapasiteyi aşıyorsa görev eklenmez |
+  | Şerit ters çevirme | İlk "ters" kararı uçları değiştirmez (5.3) | Her karar gerçekten çevirir |
+  | Başlangıçta "kazanan" | İHA'nın kendisi | Kimse (Choi'deki gibi) |
+  | Eşit teklifte görev seçimi, ω | Aynı | Aynı |
+
+- **Test:** Kapasite 30 s olan örnekte makaleyle karşılaştırma modu C'den sonra A'yı da ekliyor ve rota 49,76 s'ye çıkıyor. Düzeltilmiş mod A'yı eklemiyor, çünkü A'nın eklenebileceği her yerde rota süresi kapasiteyi aşıyor (41,41 s ve 48,60 s). Rota 29,27 s'de kalıyor.
+- **Henüz yapılmayan:** Puan formüllerinin düzeltilmiş hali (ör. rotanın başına eklenen görevde de yön seçimi) daha sonra yazılacak.
+
+### 5.6 Uzlaşma kuralları (`swarm_core/cbba.py`, ikinci bölüm) (8 Aralık 2026)
+- **Ne yapıyor:** Her turda İHA'lar üç liste gönderiyor:
+  - her görev için bildikleri en yüksek teklif,
+  - o teklifi kimin verdiği,
+  - her İHA'dan en son ne zaman haber aldıkları (zaman damgası).
+
+  Alıcı, her görev için Choi 2009'daki Tablo I'in 17 satırından birine bakıp üç işten birini yapıyor:
+  - **güncelle:** gönderenin bilgisini al,
+  - **sıfırla:** görevi "kimsenin değil" yap,
+  - **bırak:** kendi bilgisini koru.
+- **Görev kaybedilince:** İHA bir görevi kaybederse, o görevden sonra demetine eklediği görevleri de bırakıyor. Çünkü onların puanı kaybedilen göreve göre hesaplanmıştı (Choi Eq. 6).
+- **Tablo nasıl doğrulandı:** Tablo PDF'te resim olduğu için sayfadan doğrudan okundu. Her satır kodda numarasıyla yazılı ve her satır için en az bir test var.
+- **Yazarların kodu tablodan dört yerde ayrılıyor (gözlemlenen):**
+  - **E1:** Eşit tekliflerde küçük numaralı İHA kazanıyor; tabloda böyle bir kural yok.
+  - **E2:** 3. satırdaki eşitlikte yanlış İHA ile karşılaştırma yapılıyor.
+  - **E3:** 9. satırda zaman damgası için "büyük" yerine "büyük veya eşit" kullanılıyor.
+  - **E4:** 12. satırın son koşulunda tablo "sıfırla" diyor, kod "güncelle" yapıyor.
+
+  Makaleyle karşılaştırma modu yazarların kodunu, düzeltilmiş mod tabloyu izliyor.
+- **Eşit teklif:** Choi'nin metninde (s. 915) eşitliklerin "sistematik bir yolla, örneğin İHA ve görev numaralarına göre" çözülmesi gerektiği yazıyor, ama kesin bir kural verilmiyor. Bu yüzden "eşitlikte küçük numaralı İHA kazanır" kuralı **kaynakta yok, uygulamadan alındı** (yazarların kodu).
+- **Örnek test (elle izlendi):** İki İHA aynı yerden başlıyor ve iki görev var.
+  - **1. tur:** İkisi de iki görevi birden istiyor. Teklifler eşit olduğu için İHA-0 kazanıyor, İHA-1 iki görevi de bırakıyor.
+  - **2. tur:** İHA-1, A görevine İHA-0'dan yüksek teklif veriyor (0,931 > 0,749) ve A'yı alıyor.
+  - **3. tur:** Kimse görev değiştirmiyor. Sonuçta İHA-0 C'yi, İHA-1 A'yı alıyor ve iki İHA'nın listeleri aynı.
+- **Hocaya nasıl anlatırım:** "Merkezde karar veren biri yok. Her İHA yalnızca komşularından gelen bilgiyle Choi'nin tablosundaki kuralları uyguluyor ve birkaç turda herkes aynı atamada buluşuyor. Yazarların kodunun tablodan ayrıldığı dört yeri tek tek belgeledim."

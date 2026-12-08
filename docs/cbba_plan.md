@@ -756,7 +756,7 @@ A0 harita / Gazebo işaretçileri      → aynı kod; panelde "CBBA"
   - ω sayacı eşiği aşan görev teklif almıyor.
   - Başkasının daha yüksek teklif verdiği görev eklenmiyor.
 
-**A1.4 — `cbba.py`: uzlaşma kuralları** (commit 4)
+**A1.4 — `cbba.py`: uzlaşma kuralları** (commit 4) · ✅ **Tamamlandı (8 Aralık 2026)**; sonuç aşağıda, "A1.4 uygulama sonucu".
 - `message()` / `receive(...)`: `y`, `z` ve zaman damgaları [T23 CBBA.py:101-105].
 - `update_task()`: 17 kural (güncelle / sıfırla / bırak) [T23 CBBA.py:274-404].
 - Demet kesme: kaybedilen ilk görevden (`n̄`) sonrakiler de çıkarılır; ω sayacı artar [T23 CBBA.py:406-427].
@@ -769,7 +769,41 @@ A0 harita / Gazebo işaretçileri      → aynı kod; panelde "CBBA"
   - `n̄`'dan sonraki görevler bırakılıyor ve sıfırlanıyor.
   - Zaman damgası güncelleniyor.
 
+**A1.3 ek — `corrected` modda demet oluşturma (kullanıcı isteği, 8 Aralık 2026)**
+
+`CbbaAgent(..., mode="corrected")`. Puan formülleri (`scoring.py`, K2, K14a/b) henüz yalnızca `paper_compat`; `corrected` modda ajan düzeyindeki davranışlar ayrıldı.
+
+| | paper_compat (T23) | corrected | Kaynak / durum |
+|---|---|---|---|
+| (a) `z` başlangıcı | İHA'nın kendi kimliği [T23 45] | ∅ (−1) | Choi §IV-A · uygulandı |
+| (b) Kapasite | Eklemeden **önce** kontrol; son görevle rota kapasiteyi aşabilir [T23 253] | Görev, eklendikten **sonraki** rota süresi kapasiteyi aşan ekleme yerine konmaz (gerçek İHA'da batarya sınırı aşılamaz) | G §III kısıt (rota süresi ≤ L_t) · uygulandı; test: 30 s örneğinde A eklenmiyor |
+| (c) Ekleme yeri eşitliği, negatif puan | Eşitlikte sonraki yer; negatif seçilmez [T23 241-245] | Aynı | Kaynakta yok, uygulamadan alındı |
+| (d) Teklif eşitliği | Küçük görev indeksi [T23 261] | Aynı | Choi §III (s. 915) "sözlüksel" önerir, kesin kural vermez |
+| (e) ω | `removal_list > ω` [T23 238] | Aynı | ω = 15 Turner 2017; `>`/`≥` kaynakta yok, uygulamadan alındı |
+| (f) Şerit ters çevirme | K18 sayacı: 1. "ters" kararı uçları değiştirmez | Her "ters" kararı uçları gerçekten değiştirir | G §IV-A · uygulandı |
+
+**A1.4 uygulama sonucu (8 Aralık 2026)**
+
+- `decide(j, k, y_kj, z_kj, s_k)` → (Tablo I satır no, update/reset/leave); `update_task(messages)` → zaman damgası, kurallar, demet kesme, yakınsama bayrağı.
+- Tablo I PDF s. 7'den doğrudan okundu. 17 satırın hepsi kodda satır numarasıyla yorumlandı ve her biri için en az bir test var (`ROWS`, iki modda da çalışır).
+- **Eşit teklif (Choi metni):** Choi §III (CBAA, PDF s. 5 / dergi s. 915): "ties ... are resolved in a systematic way. For example, a lexicographical tie-breaking heuristic based on the agent and the task identification numbers can be used." Metin eşitliği **anıyor**, ama yalnızca örnek veriyor; **kesin kural yok**. Tablo I'de de yok (yalnızca `>`). Bu nedenle eşitlikte küçük kimlik kuralı **kaynakta yok, uygulamadan alındı** [T23 308-310, 321, 354, 373-376]; eşitlik ölçütü |Δy| < makine epsilonu [T23 308].
+- **paper_compat'ın Tablo I'den farkları (gözlemlenen):**
+
+| | Tablo I (Choi) | T23 (paper_compat) | corrected |
+|---|---|---|---|
+| E1 Eşit teklif, satır 1, 3, 9, 12 | Kural yok (leave) | Küçük kimlik kazanır | T23 ile aynı (yukarıdaki gerekçe) |
+| E2 Satır 3 eşitliği | — | `k < i` (gönderen, **alıcıyla** karşılaştırılır) [T23 321] | `k < m` (yarışan iki kazanan) |
+| E3 Satır 9 zaman koşulu | `s_km > s_im` | `s_km ≥ s_im` [T23 351, 354] | `>` |
+| E4 Satır 12, 3. koşul | → **reset** | → update [T23 377-378] | reset |
+
+- Diğer 13 satır T23'te Tablo I ile aynı.
+- Zaman damgası: kurallardan önce güncellenir [Choi Eq. 5; T23 278-287]. Demet kesme [Choi Eq. 6; T23 405-427]; ω sayacı yalnızca `b_n̄` için artar [T23 422-423]. İki mod aynı.
+- `message()` kopya döner. T23'te zaman damgası sözlüğü kopyalanmadan gönderiliyor; etkisi A1.5'te ele alınacak (K19).
+
 **A1.5 — `network.py` + `allocation.py`** (commit 5)
+- **K19 (A1.5'te karar):** T23 ağ döngüsünde iki gözlemlenen ayrıntı:
+  1. `send_message()` zaman damgası sözlüğünü kopyalamadan gönderiyor [T23 CBBA.py:102]; aynı turda önce uzlaşan İHA'nın damgaları, sonra uzlaşan İHA'ya güncellenmiş haliyle ulaşıyor.
+  2. Uzlaşma döngüsündeki `if Y is not None` önceki döngüden kalan son İHA'nın `Y`'sini kullanıyor [T23 Experiment.py:134-137]; tam bağlı ağda etkisi yok, kesintili ağda (A5) var.
 - `network.py`: senkron turlar, tam bağlı ağ [T23 Experiment.py:102-157; K6]. Her tur: herkes demet oluşturur → mesajlar toplanır → herkes alır → herkes uzlaşır. Bütün İHA'lar yakınsayınca durur. Paket kaybı ve İHA düşmesi A5'te eklenir; arayüzde yeri bırakılır.
 - **Sonsuz döngü koruması:** azami tur sayısı. **Test ayarı**, kaynağı yok. Aşılırsa hata verilir, sessizce sonuç dönülmez.
 - `allocation.py`: `run_cbba(tasks, starts, capacity_s, env, mode="paper_compat") → Allocation(assignment, reversed, iterations, route_costs)`. Çıktı doğrudan `mission_events.send_assignment(..., reversed_flags=..., start=..., source="cbba")`'ya verilebilecek biçimde.
@@ -809,7 +843,7 @@ A0 harita / Gazebo işaretçileri      → aynı kod; panelde "CBBA"
 
 | # | Konu | Durum | Karar ve kaynak |
 |---|---|---|---|
-| K1 | Uzlaşma kuralları, eşit teklif | ✅ Karar: Choi 2009 tablosu aynen. ✅ **PDF mevcut (3 Aralık 2026), A1.4'te satır satır karşılaştırılacak.** | Tablo I: `~/makaleler/Choi2009.pdf`, PDF s. 7 (dergi s. 917), 17 satır; T23'teki 17 kuralla sayıca uyuşuyor, içerik karşılaştırması A1.4'te. Tablo I eşit teklifi tanımlamıyor; eşitlikte küçük kimlik [T23 CBBA.py:308-310]. Uzlaşma kodu bu karşılaştırma yapılmadan "tamamlandı" sayılmaz. |
+| K1 | Uzlaşma kuralları, eşit teklif | ✅ Karar: Choi 2009 tablosu aynen. ✅ **PDF mevcut (3 Aralık 2026), A1.4'te satır satır karşılaştırılacak.** | Tablo I: `~/makaleler/Choi2009.pdf`, PDF s. 7 (dergi s. 917), 17 satır; T23'teki 17 kuralla sayıca uyuşuyor, içerik karşılaştırması A1.4'te. Tablo I eşit teklifi tanımlamıyor; Choi metni (§III, s. 915) yalnızca "sistematik, ör. sözlüksel" diyor → eşitlikte küçük kimlik **kaynakta yok, uygulamadan alındı** [T23 CBBA.py:308-310]. ✅ **Karşılaştırma yapıldı (8 Aralık 2026):** 13 satır aynı; farklar E1–E4 (C6.1, A1.4 uygulama sonucu). |
 | K2 | Rampa nerede, `τ` neyi içeriyor | ✅ Kod esas | Her ayak ayrı rampa [T23 CBBA.py:107-118] — **önerimle aynı**. `τ_ij` = yalnızca birikmiş **geçiş** süreleri, şerit süreleri hariç [T23 CBBA.py:181-211] — **önerimden farklı** (ben şerit sürelerinin de dahil olmasını önermiştim). Kapasitede şerit süreleri dahil. |
 | K3 | `c̄_j` | ✅ | 1 [T23 Task.py:13] — önerimle aynı. |
 | K4 | Depot | ✅ Kod esas | Sınır kutusunda düzgün dağılım; alan dışı ve engel içi noktalar reddediliyor [T23 CoverageProblem.py:69-74]. Ortam başına 1 depot, bütün İHA'lar için ortak [T23 main.py:83-84]. Tohum: bütün çalışma için tek tohum, `random.seed(1352323)` [T23 main.py:126-128]; ortamlar sırayla aynı rastgele diziden. **Önerimden farkı:** ben ortam başına ayrı tohum önermiştim. D1 kodu taklit eder. 5 tohumlu duyarlılık analizi ek olarak kalır (test ayarı). |
