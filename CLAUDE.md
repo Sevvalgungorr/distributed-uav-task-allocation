@@ -302,6 +302,7 @@ python -m swarm_sim.fly_task ~/suruiha/scenarios/AC10_0000.json --tasks 1 2 3 4
 ```
 
 - Dünya dosyası yoksa ya da senaryo değiştiyse: `python -m swarm_viz.make_world ~/suruiha/scenarios/AC10_0000.json`.
+- **9 Aralık 2026'dan beri** engeller 12 m yarı saydam yasak bölge (görselleştirme, collision yok); eski 1 m görünüm: `--low-obstacles`. Bu değişiklikten önce üretilmiş dünya dosyası için `make_world` yeniden çalıştırılmalı ve Gazebo yeniden açılmalı. `live_markers` İHA'dan izine dikey irtifa çizgisi çizer (`--no-alt-line` ile kapanır).
 - Büyük İHA istenmezse Terminal 1 atlanır; Terminal 2'de `PX4_GZ_MODEL_NAME=x500_vis_0` yerine `PX4_SIM_MODEL=gz_x500` yazılır.
 ### İki İHA, elle atama (A0.4.2) — 3 Aralık 2026'da bu sırayla başarıyla uçuldu
 Terminal 0 aynı. Sonra:

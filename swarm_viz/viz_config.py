@@ -6,7 +6,14 @@ Deney parametreleri CLAUDE.md bölüm 13'te kalır.
 """
 
 # --- Engeller (A0.2) ---
+# LEGACY (9 Aralık 2026'ya kadar varsayılan; make_world --low-obstacles ile hâlâ çizilir): 1 m, opak blok.
+# Uçuş irtifasından alçak olduğu için İHA'lar engelin üstünden geçiyor gibi görünüyordu.
 OBSTACLE_HEIGHT_M = 1.0   # görselleştirme ayarı; 2,5 m uçuş irtifasından düşük
+# Engel = YASAK BÖLGE (9 Aralık 2026, kullanıcı kararı). BİZİM SEÇİMİMİZ (görselleştirme): yükseklik iki
+# İHA'nın uçuş irtifasından da yüksek (İHA-1 2,5 m PX4 kalkış irtifası, İHA-2 2,5 + 5 = 7,5 m), yarı saydam
+# (arkadaki İHA ve iz görünsün), gölgesiz. YALNIZCA görsel: <collision> yok, fizik değişmez.
+OBSTACLE_ZONE_HEIGHT_M = 12.0
+OBSTACLE_ZONE_TRANSPARENCY = 0.55  # SDF <transparency>: 0 = opak, 1 = görünmez
 OBSTACLE_INSET_M = 0.5    # görselleştirme ayarı; engel kenarındaki şeritler blokların altında kalmasın
 OBSTACLE_COLOR = (0.62, 0.60, 0.56)  # beton grisi
 
@@ -49,6 +56,11 @@ TRAIL_SPACING_M = 0.5                     # iz noktası en az bu kadar ilerleyin
 TRAIL_WIDTH_M = 0.4
 TRAIL_CHUNK_POINTS = 200                  # bir işaretçideki en fazla nokta; dolunca yeni parça başlar
 TRAIL_MIN_ALT_M = 0.5                     # bu irtifanın altında (yerde) iz kaydedilmez
+# İrtifa çizgisi (9 Aralık 2026): İHA'dan zemindeki izine ince dikey çizgi; iz zeminde çizildiği için
+# hangi izin hangi yükseklikteki İHA'ya ait olduğunu gösterir. Görselleştirme ayarı; --no-alt-line ile kapanır.
+ALT_LINE_ENABLED = True
+ALT_LINE_DIAMETER_M = 0.08
+ALT_LINE_ALPHA = 0.8
 
 # --- Büyütülmüş İHA görüntüsü (swarm_viz/uav_model.py) ---
 # Görselleştirme ayarı: YALNIZCA görüntü büyür; kütle, çarpışma ve eylemsizlik PX4'ün x500'üyle aynı.

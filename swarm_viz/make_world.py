@@ -91,8 +91,12 @@ def _box_visual(link, name, x0, y0, x1, y1, width, height, rgb):
     return vis
 
 
-def build_world(scenario_path, px4_world=PX4_DEFAULT_WORLD):
-    """Dünya SDF'ini ElementTree olarak oluşturur (dosyaya yazmadan; testler bunu kullanır)."""
+def build_world(scenario_path, px4_world=PX4_DEFAULT_WORLD, low_obstacles=False):
+    """Dünya SDF'ini ElementTree olarak oluşturur (dosyaya yazmadan; testler bunu kullanır).
+
+    Engeller varsayılan olarak yarı saydam, OBSTACLE_ZONE_HEIGHT_M yüksekliğinde "yasak bölge" olarak
+    çizilir; low_obstacles=True eski (LEGACY) 1 m opak bloğu çizer. İkisinde de collision yoktur.
+    """
     name = world_name_for(scenario_path)
     boundary = load_boundary(scenario_path)
     obstacles = load_obstacles(scenario_path)
@@ -139,7 +143,12 @@ def build_world(scenario_path, px4_world=PX4_DEFAULT_WORLD):
             poly = ET.SubElement(ET.SubElement(vis, "geometry"), "polyline")
             for x, y in part:
                 ET.SubElement(poly, "point").text = f"{_f(x)} {_f(y)}"
-            ET.SubElement(poly, "height").text = _f(cfg.OBSTACLE_HEIGHT_M)
+            if low_obstacles:
+                ET.SubElement(poly, "height").text = _f(cfg.OBSTACLE_HEIGHT_M)
+            else:
+                ET.SubElement(poly, "height").text = _f(cfg.OBSTACLE_ZONE_HEIGHT_M)
+                ET.SubElement(vis, "transparency").text = _f(cfg.OBSTACLE_ZONE_TRANSPARENCY)
+                ET.SubElement(vis, "cast_shadows").text = "false"
             _material(vis, cfg.OBSTACLE_COLOR)
 
     return ET.ElementTree(sdf), {"name": name, "tasks": len(tasks), "obstacles": len(obstacles), "skipped": skipped}
@@ -208,11 +217,13 @@ def main():
     parser = argparse.ArgumentParser(description="CoverageTasks senaryosundan Gazebo dunyasi uretir.")
     parser.add_argument("scenario", help="ornek: scenarios/AC10_0000.json")
     parser.add_argument("--out-dir", default=str(WORLDS_DIR))
+    parser.add_argument("--low-obstacles", action="store_true",
+                        help="LEGACY gorunum: engeller 1 m, opak (varsayilan: 12 m yari saydam yasak bolge)")
     args = parser.parse_args()
 
     out = Path(args.out_dir)
     out.mkdir(parents=True, exist_ok=True)
-    tree, info = build_world(args.scenario)
+    tree, info = build_world(args.scenario, low_obstacles=args.low_obstacles)
     ET.indent(tree, space="  ")
     world_path = out / f"{info['name']}.sdf"
     tree.write(world_path, encoding="utf-8", xml_declaration=True)
@@ -221,7 +232,9 @@ def main():
 
     print(f"Dunya: {world_path}  (dunya adi: {info['name']})")
     print(f"  {info['tasks']} serit, {info['obstacles']} engel ({cfg.OBSTACLE_INSET_M} m iceriden, "
-          f"planlayicinin %{OBSTACLE_SCALE * 100:g} engeliyle kesisim, {cfg.OBSTACLE_HEIGHT_M} m yukseklik, collision yok)")
+          f"planlayicinin %{OBSTACLE_SCALE * 100:g} engeliyle kesisim, "
+          + (f"{cfg.OBSTACLE_HEIGHT_M} m opak (LEGACY)" if args.low_obstacles else
+             f"{cfg.OBSTACLE_ZONE_HEIGHT_M} m yari saydam yasak bolge") + ", collision yok)")
     if info["skipped"]:
         print(f"  UYARI: kucultulunce yok olan engeller cizilmedi: {info['skipped']}")
     print(f"GUI ayari: {gui_path}  (kamera: {camera_pose(load_boundary(args.scenario))})")

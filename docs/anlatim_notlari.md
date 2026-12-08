@@ -383,3 +383,10 @@ Yeni özellikler eklendikçe bu dosyanın sonuna yazılır.
   - *Görev:* İHA'lar 10 m'yi aşana kadar başlangıçtakinden daha fazla yaklaşmamalı, aştıktan sonra da 10 m'nin altına inmemeli. Görev başındaki 5,8 m kalkıştan kaldığı için tek başına hata sayılmıyor.
 - **CBBA yine aynı atamayı veriyor** (İHA-1: 25, 44, 43, 41; İHA-2: 1, 2, 4, 3). Rotalar tek bir noktada kesişiyor: İHA-2'nin kalkış noktası (0, 3). İHA-2 oradan ayrıldıktan 2,4 s sonra İHA-1 aynı noktanın 5 m altından geçiyor; mesafe 5,83 m'den 5,68 m'ye iniyor. Kontrol bunu uyarı olarak gösteriyor, uçuşta ORCA açık.
 
+### 5.18 Engeller yasak bölge olarak çiziliyor; irtifa çizgisi (9 Aralık 2026)
+- **Sorun:** Gazebo'da engeller 1 m yüksekliğindeydi, İHA'lar 2,5 m ve 7,5 m'de uçuyor. Bu yüzden İHA'lar engelin üstünden geçiyor gibi görünüyordu.
+- **Çözüm:** Engeller artık 12 m yüksekliğinde, yarı saydam ve gölgesiz "yasak bölge" olarak çiziliyor. 12 m bizim seçimimiz (görselleştirme): iki İHA'nın irtifasından da yüksek. Saydam olduğu için arkadaki İHA ve iz görünmeye devam ediyor.
+- **Fizik değişmedi:** Engellerde çarpışma geometrisi (`<collision>`) yok; yalnızca görüntü.
+- **İrtifa çizgisi:** Her İHA'dan zemindeki izine ince dikey bir çizgi iniyor. İz zeminde çizildiği için hangi izin hangi yükseklikteki İHA'ya ait olduğunu bu çizgi gösteriyor.
+- **Eski görünüm:** `make_world --low-obstacles` (1 m, opak) ve `live_markers --no-alt-line`.
+

@@ -42,13 +42,13 @@ def sphere(marker_id, center, diameter, rgb, ns=cfg.MARKER_NAMESPACE):
     return m
 
 
-def vertical_cylinder(marker_id, x, y, z_bottom, z_top, diameter, rgb, ns=cfg.MARKER_NAMESPACE):
+def vertical_cylinder(marker_id, x, y, z_bottom, z_top, diameter, rgb, ns=cfg.MARKER_NAMESPACE, alpha=1.0):
     m = Marker(ns=ns, id=marker_id, action=Marker.ADD_MODIFY, type=Marker.CYLINDER)
     h = max(z_top - z_bottom, 0.01)
     m.pose.position.x, m.pose.position.y, m.pose.position.z = x, y, z_bottom + h / 2
     m.scale.x = m.scale.y = diameter
     m.scale.z = h
-    _set_color(m, rgb)
+    _set_color(m, rgb, alpha)
     return m
 
 

@@ -57,7 +57,7 @@ def marker_ids(system_id):
     """Her İHA'ya 1000'lik bir kimlik aralığı: küre, çubuk, daire, rota, iz parçaları."""
     base = system_id * 1000
     return {"sphere": base + 1, "stem": base + 2, "fill": base + 3, "rim": base + 4, "arrow": base + 5,
-            "route": base + 50, "trail": base + 100}
+            "alt": base + 6, "route": base + 50, "trail": base + 100}
 
 
 LANE_ID_BASE = 1_000_000   # şerit vurguları: LANE_ID_BASE + görev numarası (İHA aralıklarıyla çakışmaz)
@@ -139,6 +139,15 @@ def footprint_markers(system_id, x, y, vx, vy):
     return out
 
 
+def altitude_line(system_id, x, y, z):
+    """İHA'dan zemindeki izine (TRAIL_Z_M) ince dikey çizgi; yerdeyken silme isteği döner."""
+    mid = marker_ids(system_id)["alt"]
+    if z < cfg.TRAIL_MIN_ALT_M:
+        return gm.delete(mid)
+    return gm.vertical_cylinder(mid, x, y, cfg.TRAIL_Z_M, z, cfg.ALT_LINE_DIAMETER_M, uav_color(system_id),
+                                alpha=cfg.ALT_LINE_ALPHA)
+
+
 def uav_markers(system_id, x, y, z):
     """LEGACY (30 Kasım 2026, kullanılmıyor): küre + çubuk işaretçileri."""
     ids, rgb = marker_ids(system_id), uav_color(system_id)
@@ -191,7 +200,7 @@ async def discover(mavsdk, frame, state, velocity, tasks):
         await asyncio.sleep(DISCOVERY_PERIOD_S)
 
 
-async def render(client, state, velocity, show_footprint):
+async def render(client, state, velocity, show_footprint, show_alt_line=False):
     trails, last_status = {}, 0.0
     period = 1.0 / cfg.MARKER_RATE_HZ
     while True:
@@ -200,6 +209,8 @@ async def render(client, state, velocity, show_footprint):
             if show_footprint:
                 for m in footprint_markers(sid, x, y, *velocity.get(sid, (0.0, 0.0))):
                     await asyncio.to_thread(client.send, m)
+            if show_alt_line:
+                await asyncio.to_thread(client.send, altitude_line(sid, x, y, z))
             trail = trails.setdefault(sid, Trail())
             # A6.3: iz zeminde (TRAIL_Z_M) çizilir; irtifa yalnızca "havada mı" kontrolünde kullanılır
             if z >= cfg.TRAIL_MIN_ALT_M and trail.add(x, y, cfg.TRAIL_Z_M):
@@ -216,7 +227,7 @@ async def render(client, state, velocity, show_footprint):
         await asyncio.sleep(max(0.0, period - (time.monotonic() - t0)))
 
 
-async def main(world_sdf, url, show_footprint, show_route):
+async def main(world_sdf, url, show_footprint, show_route, show_alt_line=cfg.ALT_LINE_ENABLED):
     lat0, lon0 = read_world_origin(world_sdf)
     frame = GeoFrame(lat0, lon0)
     client = gm.MarkerClient()
@@ -230,7 +241,8 @@ async def main(world_sdf, url, show_footprint, show_route):
         await mavsdk.add_any_connection(url)
         print(f"Telemetri dinleniyor: {url}  (daire+ok: {'acik' if show_footprint else 'kapali'}, "
               f"rota: {'acik' if show_route else 'kapali'}; durdurmak icin Ctrl+C)")
-        jobs = [discover(mavsdk, frame, state, velocity, tasks), render(client, state, velocity, show_footprint)]
+        jobs = [discover(mavsdk, frame, state, velocity, tasks),
+                render(client, state, velocity, show_footprint, show_alt_line)]
         if show_route:
             jobs.append(mission_listener(client))
         try:
@@ -250,9 +262,11 @@ def cli():
                         help="3 m tarama izi dairesi + yon oku (varsayilan: viz_config.FOOTPRINT_ENABLED)")
     parser.add_argument("--route", action=argparse.BooleanOptionalAction, default=cfg.ROUTE_ENABLED,
                         help="planlanan rota + aktif/biten serit (varsayilan: viz_config.ROUTE_ENABLED)")
+    parser.add_argument("--alt-line", action=argparse.BooleanOptionalAction, default=cfg.ALT_LINE_ENABLED,
+                        help="IHA'dan zemindeki izine dikey irtifa cizgisi (varsayilan: viz_config.ALT_LINE_ENABLED)")
     args = parser.parse_args()
     try:
-        asyncio.run(main(args.world, args.url, args.footprint, args.route))
+        asyncio.run(main(args.world, args.url, args.footprint, args.route, args.alt_line))
     except KeyboardInterrupt:
         pass
 

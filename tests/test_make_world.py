@@ -49,11 +49,24 @@ def test_area_has_no_collision(world):
     assert w.find("model[@name='coverage_area']").find(".//collision") is None
 
 
-def test_obstacle_height_below_flight_altitude(world):
+def test_obstacles_are_translucent_no_fly_zones_above_flight_altitude(world):
+    """9 Aralık 2026: engel = yasak bölge; iki İHA'nın irtifasından (2,5 m ve 7,5 m) yüksek, yarı saydam."""
     w, _ = world
+    from swarm_core.params import SIM_ALT_STEP_M
+    for v in _visuals(w, "obstacle_"):
+        h = float(v.find("geometry/polyline/height").text)
+        assert h == cfg.OBSTACLE_ZONE_HEIGHT_M and h > 2.5 + SIM_ALT_STEP_M
+        assert 0 < float(v.find("transparency").text) < 1 and v.find("cast_shadows").text == "false"
+    assert w.find("model[@name='coverage_area']").find(".//collision") is None
+
+
+def test_low_obstacles_legacy_look_unchanged():
+    tree, _ = build_world(SCENARIO, low_obstacles=True)
+    w = tree.getroot().find("world")
     for v in _visuals(w, "obstacle_"):
         h = float(v.find("geometry/polyline/height").text)
         assert h == cfg.OBSTACLE_HEIGHT_M and h < 2.5  # 2,5 m: PX4 varsayılan kalkış irtifası
+        assert v.find("transparency") is None
 
 
 def test_obstacles_are_inset_by_half_meter():
@@ -146,3 +159,17 @@ def test_gui_config_only_camera_changes():
     gui = build_gui_config(SCENARIO)
     assert gui.count("<camera_pose>") == 1 and "MarkerManager" in gui  # adım 3 için işaretçi eklentisi açık
     assert f"<horizontal_fov>{cfg.CAMERA_HFOV_DEG:g}</horizontal_fov>" in gui
+
+
+def test_altitude_line_from_trail_to_uav():
+    """İrtifa çizgisi: zemindeki izden (TRAIL_Z_M) İHA'ya; yerdeyken silinir."""
+    gm = pytest.importorskip("swarm_viz.gz_markers")
+    Marker = gm.Marker
+    from swarm_viz import live_markers as lm
+    m = lm.altitude_line(2, 10.0, 20.0, 7.5)
+    assert m.id == lm.marker_ids(2)["alt"] and m.type == Marker.CYLINDER
+    assert m.pose.position.z - m.scale.z / 2 == pytest.approx(cfg.TRAIL_Z_M)
+    assert m.pose.position.z + m.scale.z / 2 == pytest.approx(7.5)
+    assert m.material.diffuse.a == pytest.approx(cfg.ALT_LINE_ALPHA)
+    assert lm.altitude_line(2, 10.0, 20.0, 0.1).action == Marker.DELETE_MARKER
+    assert len(set(lm.marker_ids(1).values())) == len(lm.marker_ids(1))
