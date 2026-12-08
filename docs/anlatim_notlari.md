@@ -300,3 +300,18 @@ Yeni özellikler eklendikçe bu dosyanın sonuna yazılır.
   Bu hesap testte yorum olarak yazılı.
 - **İki İHA örneği yeniden:** Makaleyle karşılaştırma modunda İHA-0 C'yi, İHA-1 A'yı alıyor. Düzeltilmiş modda tersi oluyor (İHA-0 A'yı, İHA-1 C'yi alıyor), çünkü depo terimi olmadan iki görevin ilk teklifi eşit çıkıyor ve eşitlikte küçük numaralı görev önce seçiliyor.
 - **K19-1:** Yazarların kodunda İHA'lar zaman damgası listesini kopyalamadan gönderiyor. Makaleyle karşılaştırma modu bunu aynen yapıyor; düzeltilmiş mod kopya gönderiyor.
+
+### 5.8 Ağ turları ve atama (`network.py`, `allocation.py`) (8 Aralık 2026)
+- **Ne yapıyor:** Bütün İHA'lar aynı anda tur atıyor. Her turda:
+  1. herkes kendi demetini kuruyor,
+  2. mesajlarını bırakıyor,
+  3. komşularınınkini okuyup uzlaşıyor.
+
+  Bir turda hiçbir İHA görev kaybetmezse duruluyor. `run_cbba`, sonucu uçuş arayüzünün anladığı biçimde veriyor: hangi İHA hangi görevleri hangi sırayla ve hangi yönde uçacak. Kaynak alanı "cbba" oluyor.
+- **K19-2 (gözlemlenen davranış):** Yazarların kodunda "uzlaşma yapılsın mı" sorusu her İHA için ayrı sorulmuyor; yalnızca son İHA'nın komşusu olup olmadığına bakılıyor. Tam bağlı ağda bunun etkisi yok, ama bağlantısı kopan bir İHA olursa yanlış davranıyor. Makaleyle karşılaştırma modu bunu aynen yapıyor; düzeltilmiş mod her İHA'ya ayrı bakıyor.
+- **Sonuç (AC10_0000, 2 İHA, 1200 s kapasite):**
+  - 107 görevin hepsi atandı ve hiçbir görev iki İHA'ya birden verilmedi.
+  - Makaleyle karşılaştırma modu: 46 tur, yaklaşık 3 dakika.
+  - Düzeltilmiş mod: 44 tur, yaklaşık 8 dakika. Her iki rota da 1200 s'nin altında.
+- **1200 s nereden geliyor:** Grøntved vd. 2023, s. 6, bölüm V-A ("two agents with 1200 s capacity each"). Yazarların kodunda da varsayılan değer bu (`main.py:148`). Veri setinde kapasite bilgisi yok.
+- **Hocaya nasıl anlatırım:** "Algoritma artık uçtan uca çalışıyor: veri setinden görevleri alıyor, İHA'lar merkez olmadan anlaşıyor ve sonuç doğrudan simülasyondaki uçuş arayüzüne verilebiliyor."

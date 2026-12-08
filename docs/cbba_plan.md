@@ -800,7 +800,7 @@ A0 harita / Gazebo işaretçileri      → aynı kod; panelde "CBBA"
 - Zaman damgası: kurallardan önce güncellenir [Choi Eq. 5; T23 278-287]. Demet kesme [Choi Eq. 6; T23 405-427]; ω sayacı yalnızca `b_n̄` için artar [T23 422-423]. İki mod aynı.
 - `message()` kopya döner. T23'te zaman damgası sözlüğü kopyalanmadan gönderiliyor; etkisi A1.5'te ele alınacak (K19).
 
-**A1.5 — `network.py` + `allocation.py`** (commit 5)
+**A1.5 — `network.py` + `allocation.py`** (commit 5) · ✅ **Tamamlandı (8 Aralık 2026)**; sonuç bu bölümün sonunda.
 - **K19 (karar 8 Aralık 2026, K18 ile aynı):** `paper_compat` aşağıdaki iki gözlemlenen davranışı aynen taklit eder, `corrected` doğrusunu yapar (1: kopya gönderilir [Choi Eq. 5]; 2: her İHA kendi komşu bilgisine bakar). T23 ağ döngüsünde iki gözlemlenen ayrıntı:
   1. `send_message()` zaman damgası sözlüğünü kopyalamadan gönderiyor [T23 CBBA.py:102]; aynı turda önce uzlaşan İHA'nın damgaları, sonra uzlaşan İHA'ya güncellenmiş haliyle ulaşıyor.
   2. Uzlaşma döngüsündeki `if Y is not None` önceki döngüden kalan son İHA'nın `Y`'sini kullanıyor [T23 Experiment.py:134-137]; tam bağlı ağda etkisi yok, kesintili ağda (A5) var.
@@ -814,6 +814,22 @@ A0 harita / Gazebo işaretçileri      → aynı kod; panelde "CBBA"
   - AC10_0000, 2 İHA × 1200 s: çalışıyor, çakışmasız; süresi ölçülüp nota yazılır.
   - `swarm_core` içinde `mavsdk`/`gz` importu yok.
   - `Allocation` → `build_assignment(..., source="cbba")` mesajı geçerli.
+- **A1.5 uygulama sonucu (8 Aralık 2026):**
+  - `network.run(agents, graph)`: tur sayısını döner; `MAX_ROUNDS = 1000` (**test ayarı**) aşılırsa hata.
+  - K19-1: `paper_compat` zaman damgası sözlüğünü kopyalamadan gönderir, `corrected` kopyalar. Testte hat grafı 0–1–2, 2. turdan sonra İHA-2'nin İHA-0 damgası: `paper_compat` 1, `corrected` 0 (Choi Eq. 5'e göre doğrusu 0).
+  - K19-2: `paper_compat`'ta son İHA komşusuzsa kimse uzlaşmıyor; başka bir İHA komşusuzsa T23 çöküyor (burada açık hata). `corrected` her İHA'nın kendi komşularına bakıyor.
+  - `allocation.run_cbba(...)` → `Allocation(assignment, reversed, start, route_costs, iterations, mode, source="cbba")`; `message_kwargs()` doğrudan `build_assignment`/`send_assignment`'a verilir. İHA numarası = ajan + 1 (fly_multi ile aynı).
+  - Yakınsama ölçütü iki modda da T23'ünki (bir turda hiçbir İHA görev kaybetmedi). Tam bağlı ağda bu çakışmasızlığı sağlıyor; kesintili ağda (A5) yeniden ele alınacak.
+  - **h1, 2 İHA:** iki mod da 9 tur, < 0,3 s, çakışmasız, 13 görevin hepsi atanmış; tur sınırı `N_t·N_u = 26` (D = 1, L_t ≤ N_t yorumu) altında.
+  - **AC10_0000, 2 İHA × 1200 s [G §V-A, s. 6], başlangıç (0,0)/(0,3) (test ayarı):**
+
+    | Mod | Tur | Süre | Görev (İHA-1 / İHA-2) | Rota süresi (s) | Çakışma |
+    |---|---|---|---|---|---|
+    | paper_compat | 46 | 192 s | 50 / 57 (107'nin hepsi) | 955,7 / 968,0 | 0 |
+    | corrected | 44 | ~8 dk* | 53 / 54 (107'nin hepsi) | 788,8 / 1068,6 | 0 |
+
+    \* Duvar saati 3310 s gösterdi; 9. turda WSL saati ~47 dk ileri atladı (bilgisayar uykusu; işlemci süresi bununla uyuşmuyor). 9. tur hariç tur toplamı 459 s.
+  - Süre: en kısa yol hesapları (ilk turda ~15 bin uç çifti) ve `corrected`'da her ekleme yeri için iki yön + kapasite kontrolü. AC10 testi bu yüzden yalnızca `RUN_SLOW=1` ile çalışıyor. Hızlandırma (ör. önek/sonek toplamları) sonuçları değiştirmeden yapılabilir ama eşitlik durumlarını etkileyebilir; şimdilik yapılmadı.
 
 **A1 bitti sayılma koşulu:** Beş commit testleriyle geçti; AC10_0000'da çakışmasız atama üretiliyor. K1 doğrulaması Choi PDF'ine bağlı ayrı bir maddedir.
 

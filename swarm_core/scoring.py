@@ -60,6 +60,9 @@ class Scorer:
         """a -> b, duruştan duruşa uçuş süresi (s): engelden kaçınan yolun uzunluğu + hız rampası."""
         return self._travel((float(a[0]), float(a[1])), (float(b[0]), float(b[1])))
 
+    # Aşağıdaki iç hesaplar self._travel'ı doğrudan çağırır (performans: AC10'da milyonlarca çağrı).
+    # Noktalar sayı ikilisi (tuple) olmalı; cbba.py şeritleri ve depoyu float tuple'a çevirir.
+
     def discounted(self, tau):
         """λ^τ · c̄  [G Eq. 6]; [T23 155-157]."""
         return self.lam ** tau * self.reward
@@ -73,12 +76,12 @@ class Scorer:
         """
         if not lanes:
             return 0.0
-        cost = self.travel_time(start, lanes[0][0])
+        cost = self._travel(start, lanes[0][0])
         for (_, e), (s, _) in zip(lanes, lanes[1:]):
-            cost += self.travel_time(e, s)
+            cost += self._travel(e, s)
         for s, e in lanes:
-            cost += self.travel_time(s, e)
-        cost += self.travel_time(start, lanes[-1][1])    # T23 bu yönde soruyor (depo -> son çıkış) [T23 117]
+            cost += self._travel(s, e)
+        cost += self._travel(start, lanes[-1][1])    # T23 bu yönde soruyor (depo -> son çıkış) [T23 117]
         return cost
 
     def within_capacity(self, start, lanes, capacity_s):
@@ -94,10 +97,10 @@ class Scorer:
         """
         if not lanes:
             return 0.0
-        tau = self.travel_time(start, lanes[0][0])
+        tau = self._travel(start, lanes[0][0])
         s_p = self.discounted(tau)
         for (_, e), (s, _) in zip(lanes, lanes[1:]):
-            tau += self.travel_time(e, s)
+            tau += self._travel(e, s)
             s_p += self.discounted(tau)
         return s_p
 
@@ -106,7 +109,7 @@ class Scorer:
 
         Ters, yalnızca çıkış ucu KESİNLİKLE daha yakınsa (e).
         """
-        to_start, to_end = self.travel_time(point, lane[0]), self.travel_time(point, lane[1])
+        to_start, to_end = self._travel(point, lane[0]), self._travel(point, lane[1])
         return (to_end, True) if to_start > to_end else (to_start, False)
 
     def insertion_options(self, start, lanes, lane, n):
@@ -133,15 +136,15 @@ class Scorer:
         temp = list(lanes)
         temp.insert(n, lane)
         is_reversed = False
-        tau = self.travel_time(start, temp[0][0])        # n = 0: yön seçilmez (b)
+        tau = self._travel(start, temp[0][0])        # n = 0: yön seçilmez (b)
         s_p = self.discounted(tau)
         for k in range(len(temp) - 1):
             if k == n - 1:                               # eklenen görevin girişi: iki uçtan yakın olan (b)
                 leg, is_reversed = self.entry_choice(temp[k][1], temp[k + 1])
             else:                                        # eklenen görevden sonraki ayak çevrilmemiş çıkıştan (c)
-                leg = self.travel_time(temp[k][1], temp[k + 1][0])
+                leg = self._travel(temp[k][1], temp[k + 1][0])
             tau += leg
             s_p += self.discounted(tau)
-        tau += self.travel_time(temp[-1][1], start)      # depoya dönüş terimi (d), çevrilmemiş çıkıştan (c)
+        tau += self._travel(temp[-1][1], start)      # depoya dönüş terimi (d), çevrilmemiş çıkıştan (c)
         s_p += self.discounted(tau)
         return s_p, is_reversed
