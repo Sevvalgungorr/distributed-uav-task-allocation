@@ -1,0 +1,15 @@
+{
+  "note": "8 Aralik 2026 iki IHA CBBA (corrected) + ORCA ucusu. Bu ucus A6.3 ucus kaydindan ONCE yapildi; bu dosya elle yazildi: atama 'python -m swarm_sim.fly_multi ... --cbba corrected --tasks 1 2 3 4 25 44 43 41' ile eski 3 m kalkis araligindan hesaplanan CBBA sonucudur (tests/test_cbba_flight.py). ORCA olay kaydi (orca_events.csv) YOK.",
+  "scenario": "scenarios/AC10_0000.json",
+  "source": "cbba",
+  "mode": "corrected",
+  "assignment": {"1": [25, 44, 43, 41], "2": [1, 2, 4, 3]},
+  "reversed": {"1": [false, false, false, false], "2": [true, true, false, false]},
+  "start": {"1": [0.0, 0.0], "2": [0.0, 3.0]},
+  "alt_offset_m": {"1": 0.0, "2": 5.0},
+  "obstacle_inflate_m": null,
+  "avoid": true,
+  "start_spacing_m": 3.0,
+  "ulog": {"1": "rootfs/0/fs/log/2026-12-08/19_37_22.ulg", "2": "rootfs/1/fs/log/2026-12-08/19_38_13.ulg"},
+  "analysis": {"exclude_first_s": 40.0, "exclude_reason": "arm anindan itibaren ilk 40 s: kalkis bolgesinde ORCA kacinmasi ve rotaya donus (rotadan >0,6 m sapma ~15-38. s); bu ucusta ORCA kaydi olmadigi icin aralik elle verildi"}
+}

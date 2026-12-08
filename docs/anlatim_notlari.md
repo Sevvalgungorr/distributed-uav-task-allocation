@@ -368,3 +368,11 @@ Yeni özellikler eklendikçe bu dosyanın sonuna yazılır.
 - **İHA'lar arası mesafe atamaya nasıl girecek (A5, öneri):** Ponda vd. 2012'nin CBBA tabanlı yöntemi. Atanan rotalar boyunca İHA'ların birbirine uzaklığı tahmin edilir; haberleşme menzilinin dışına çıkacaklarsa plan düzeltilir (ör. bir İHA aradaki bağlantıyı taşıyan "röle" olur).
 - **ORCA ile farkı:** ORCA anlık çarpışmayı önler (önümüzdeki 10 saniye). Atamadaki mesafe ise bütün rotaya bakar: İHA'lar haberleşme menzilinde kalsın ve gereksiz yakınlaşmasın diye. İkisi birlikte çalışır; ORCA her zaman son güvenlik katmanı.
 
+### 5.16 Uçuş sonrası analiz, engel güvenlik payı, yeni kalkış noktaları (9 Aralık 2026)
+- **Videodaki "engel üstünden geçen iz":** Çoğu bakış açısı yanılsamasıydı. 45° eğik kamerada yüksekte çizilen iz (İHA-2, 7,5 m) ekranda ~6 m kaymış görünüyordu. Artık iz ve rota ikisi de zeminde çiziliyor, bu kayma yok.
+- **Gerçek, küçük bir taşma vardı (~0,5 m):** Yol planlayıcı engelleri yazarlar gibi %95 küçültüyordu. Rota da engel köşelerine yapışıp gerçek engelin yarım metre içinden geçiyordu.
+- **Çözüm (konfigürasyon uzayı, Lozano-Pérez 1983):** İHA'yı bir nokta gibi düşünebilmek için engeller İHA'nın boyutu kadar büyütülür. Bizde büyütme = İHA yarıçapı (0,39 m, PX4 model dosyası) + ölçülen takip hatası (0,53 m) = 0,92 m. Bu yalnızca corrected modda ve yalnızca uçuştaki geçiş yollarında yapılıyor; CBBA'nın puanı ve makaleyle karşılaştırma modu (paper_compat) değişmedi. Rotalar %2–4 uzadı.
+- **Kalkış noktaları artık 11 m aralıklı** (önce 3 m). 10 m güvenlik eşiğinin üstünde ve ORCA'nın güvenlik çapına eşit. CBBA yeniden çalıştırılınca corrected atama değişti: iki İHA'nın görevleri yer değiştirdi, rotalar artık kesişmiyor (en kısa mesafe 12,1 m).
+- **Uçuş kaydı:** fly_multi her ORCA başlangıcını ve bitişini PX4'ün saatiyle bir CSV dosyasına yazıyor. `tools/flight_report.py` bu dosyayı PX4 kayıtlarıyla birleştirip rapor ve iki şekil üretiyor: yukarıdan bakış, zaman–mesafe.
+- **ORCA ve engeller:** ORCA şu an engelleri bilmiyor. Makalenin 5.4 bölümü engellerin nasıl ekleneceğini anlatıyor (engel kısıtı hiç gevşetilmez, kaçınmanın tamamı İHA'da). Bu, ayrı bir adım (A6.4) olarak planlandı.
+

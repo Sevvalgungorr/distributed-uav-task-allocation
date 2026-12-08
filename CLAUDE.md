@@ -307,7 +307,7 @@ python -m swarm_sim.fly_task ~/suruiha/scenarios/AC10_0000.json --tasks 1 2 3 4
 Terminal 0 aynı. Sonra:
 
 ```bash
-# Terminal 1 — iki büyük model: x500_vis_0 -> (0,0), x500_vis_1 -> (0,3)
+# Terminal 1 — iki büyük model: x500_vis_0 -> (0,0), x500_vis_1 -> (0,11)  (A6.3: 11 m aralık; eski 3 m için --spacing 3)
 cd ~/suruiha && source .venv/bin/activate
 python -m swarm_viz.uav_model --count 2
 
@@ -338,6 +338,13 @@ python -m swarm_sim.fly_multi ~/suruiha/scenarios/AC10_0000.json --cbba correcte
 ```
 - Uçuşsuz deneme: `python -m swarm_viz.fake_mission --two --cbba corrected --tasks 1 2 3 4 25 44 43 41`.
 - İHA-2, İHA-1'den `--alt-step` m (varsayılan 5 m, `params.SIM_ALT_STEP_M`; simülasyon güvenlik ayarı) yukarıda uçar. Kalkıştan sonra "4b. Irtifa ayari" aşaması var.
-- Uçuştan önce 3B mesafe kontrolü çalışır (`swarm_sim/separation.py`, eşik 10 m). Bu 8 görevde planlanan rotalar 5 m farkla eşiğin altında (9,53 m); kontrol artık **yalnızca uyarır**, uçuşu engellemez.
+- Uçuştan önce 3B mesafe kontrolü çalışır (`swarm_sim/separation.py`, eşik 10 m); kontrol **yalnızca uyarır**, uçuşu engellemez. Eski 3 m kalkış aralığında bu 8 görev eşiğin altındaydı (9,53 m); A6.3'ten beri (11 m aralık) güvenli: 12,08 m.
+- **A6.3 (9 Aralık 2026):** Kalkış noktaları (0,0) ve (0,11) (`params.SIM_START_SPACING_M`, bizim seçimimiz). corrected modda uçuştaki geçiş yolları engeller 0,92 m dışa büyütülerek hesaplanır (`params.OBSTACLE_INFLATE_M`, Lozano-Pérez 1983); uçuştan önce rotanın ne kadar uzadığı yazdırılır. Gazebo'da iz ve rota zeminde, aynı yükseklikte çizilir.
+- **Uçuş sonrası rapor ve şekiller:** fly_multi `logs/flight_<zaman>/` yazar (run.json + orca_events.csv). Uçuştan sonra:
+  ```bash
+  cd ~/suruiha && source .venv/bin/activate
+  python -m tools.flight_report ~/suruiha/logs/flight_<zaman>
+  ```
+  En yeni iki .ulg otomatik seçilir (başka kayıt için `--ulog1 ... --ulog2 ...`). Şekiller `docs/figures/`, rapor kayıt klasöründe `report.txt`.
 - **Gerçek zamanlı çarpışma önleme (A6.2):** görev uçuşunda ORCA katmanı varsayılan AÇIK (`swarm_sim/avoidance.py`); İHA'lar birbirini MAVLink telemetrisinden izler, yaklaşınca hız ayarlanır. Çıktıda "Carpisma onleme BASLADI / bitti" satırları görünür. `--no-avoid` yalnızca karşılaştırma için. `--allow-close` kaldırıldı.
 - **SINIRLILIK (A6.2'ye kadar): Çarpışmadan kaçınma yoktu; elle atamada artık ORCA katmanı da çalışır.** İki İHA aynı irtifada uçar; güvenlik yalnızca görev seçimine dayanır. Yeni bir elle atama yapılmadan önce rotaların kesişmediği ve birbirinden uzak kaldığı kontrol edilmeli (`tests/test_fly_multi.py`'deki hesap). Güney şeritleri (83–80) bu yüzden reddedildi: İHA-1'in çaprazını kesiyor, mesafe ~1 m'ye iniyor. CBBA ataması da bu koşulu kendiliğinden sağlamaz; tezde sınırlılık olarak yazılacak.
