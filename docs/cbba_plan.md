@@ -741,7 +741,7 @@ A0 harita / Gazebo işaretçileri      → aynı kod; panelde "CBBA"
   - Depot terimi asimetrisi.
   - Sıfır uzunlukta görev (h1, 9. görev) hata vermiyor (K11).
 
-**A1.3 — `cbba.py`: teklif ve demet oluşturma** (commit 3)
+**A1.3 — `cbba.py`: teklif ve demet oluşturma** (commit 3) · ✅ **Tamamlandı (8 Aralık 2026)**
 - K18 kararı: `paper_compat` yazarların ters çevirme davranışını aynen taklit eder (şerit başına sayaç).
 - `CbbaAgent`: `y` (kazanan teklifler), `z` (kazanan İHA'lar), demet `b`, yol `p`, yön bayrakları, zaman damgaları, ω sayacı [T23 CBBA.py:12-73].
 - `bids()` → her görev için marjinal puan ve en iyi ekleme yeri [G Eq. 1, 8; T23 CBBA.py:225-250].

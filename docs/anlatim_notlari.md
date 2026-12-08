@@ -230,3 +230,22 @@ Yeni özellikler eklendikçe bu dosyanın sonuna yazılır.
   - Düzeltilmiş mod (`corrected`) yönü doğru uygulayacak.
   - İki mod arasındaki fark D1'de raporlanacak.
 - **Hocaya nasıl anlatırım:** "Yazarların kodunda, makaledeki yön seçiminin ilk denemede hesaplara yansımadığını gözlemledim. Bunu herkesin çalıştırabileceği küçük bir betikle belgeledim. Makaleyle karşılaştırmayı bu davranışla, kendi deneylerimi ise düzeltilmiş sürümle yapacağım ve farkı raporlayacağım."
+
+### 5.4 Teklif verme ve demet oluşturma (`swarm_core/cbba.py`, birinci bölüm)
+- **Ne yapıyor:** Her İHA, henüz almadığı her görev için "bu görevi rotama eklersem puanım ne kadar artar" diye bakıyor. Görevi rotanın her olası yerine (ve şeridin iki yönüne) deneyip en iyisini seçiyor. Sonra artışı en büyük olan görevi kendi listesine (demet) ekliyor. Rota kapasiteyi aşana ya da eklenecek görev kalmayana kadar bunu tekrarlıyor.
+- **Neden:** CBBA'nın birinci aşaması bu. İkinci aşamada (A1.4) İHA'lar bu teklifleri birbirine gönderip çakışmaları çözecek.
+- **İki liste:** *Demet*, görevleri eklenme sırasıyla tutuyor. *Yol*, aynı görevleri uçuş sırasıyla tutuyor.
+- **Bir görev ne zaman eklenmez:**
+  - Başka bir İHA'nın o görev için bilinen teklifi daha yüksekse,
+  - ya da görev daha önce çok kez (ω = 15'ten fazla) kaybedildiyse.
+- **Yazarların kodundaki ayrıntılar (aynen uygulandı):**
+  - Kapasite görev eklenmeden önce kontrol ediliyor, bu yüzden son eklenen görevle rota kapasiteyi aşabiliyor.
+  - Eşit tekliflerde küçük numaralı görev seçiliyor.
+  - Kazanan İHA listesi başlangıçta İHA'nın kendi numarasıyla dolduruluyor.
+  - Şerit ters çevirme 5.3'teki gözlemlenen davranışla yapılıyor: ilk "ters" kararı uçları değiştirmiyor.
+- **Test:** 10 test. İki görevli örnek elle hesaplandı ve hesap testte yorum olarak yazılı:
+  - İlk turda görev C, A'dan biraz daha yüksek puan alıyor (0,94786 > 0,93103) ve önce o ekleniyor.
+  - İkinci turda A, C'nin arkasına ters yönde ekleniyor.
+  - A'nın ilk "ters" kararı uçlarını değiştirmiyor; bu, K18'deki gözlemle aynı.
+  - Kapasite 29 s iken yalnızca C ekleniyor. Kapasite 30 s iken A da ekleniyor ve rota 49,76 s'ye çıkıyor, yani kapasite aşılıyor; bu yazarların davranışı.
+- **Hocaya nasıl anlatırım:** "Her İHA kendi başına teklif veriyor; merkezde karar veren kimse yok. Bir sonraki adımda İHA'lar teklifleri birbirine gönderip Choi'nin tablosundaki kurallarla anlaşacak."
