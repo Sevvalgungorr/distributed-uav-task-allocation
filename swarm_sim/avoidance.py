@@ -1,11 +1,11 @@
 """Gerçek zamanlı çarpışma önleme: ORCA (Optimal Reciprocal Collision Avoidance), yatay düzlemde.
 
-Kaynak: J. van den Berg, S. J. Guy, M. Lin, D. Manocha, "Reciprocal n-Body Collision Avoidance",
-Robotics Research (ISRR 2009), Springer Tracts in Advanced Robotics, cilt 70, s. 3–19, 2011.
+Kaynak: van den Berg, J., Guy, S. J., Lin, M., Manocha, D. (2011). Reciprocal n-body collision
+avoidance. Robotics Research: The 14th International Symposium ISRR, Springer Tracts in Advanced
+Robotics, vol. 70, pp. 3–19. DOI: 10.1007/978-3-642-19457-3_1.
   §4 (ORCA_A|B^τ yarı düzlemi: u ve n vektörleri), §5.2 (doğrusal programlama ile yeni hız).
   Uygulama yapısı yazarların açık kaynak RVO2 kütüphanesindeki computeNewVelocity / linearProgram1-3
   akışını izler; kod burada sıfırdan yazıldı (kopyalanmadı).
-Not: Kaynak bilgileri hafızadan yazıldı, makalenin PDF'i ~/makaleler'de yok -> PDF'ten doğrulanmalı.
 
 Neden ORCA:
   - Dağıtık: her İHA yalnızca komşunun konum ve hızını bilerek kendi hızını seçer; merkezi karar

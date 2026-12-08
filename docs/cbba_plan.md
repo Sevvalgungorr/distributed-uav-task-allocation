@@ -1065,31 +1065,41 @@ Raporda iki karşılaştırma ayrı tablolarda verilir ve bu bölümdeki gözlem
   1. Yatay kesişme noktasında (İHA-2'nin kalkış noktası (0,3)) iki rota arasındaki 3B mesafe yalnızca dz'dir. Gerçek uçuşta zamanlama modelden saparsa en zayıf nokta burasıdır.
   2. **Tarama genişliği:** Görselde ve hesapta şerit genişliği 3 m kalır (veri seti: "sweep-width of 3 meters", CoverageTasks README; `viz_config.FOOTPRINT_DIAMETER_M`). Gerçek bir kamerada yerdeki görüş genişliği irtifayla orantılı büyür (sabit görüş açısında genişlik = 2·h·tan(FOV/2)). Bu nedenle farklı irtifada uçan iki İHA'nın gerçek tarama genişliği aynı olmaz; veri setindeki 3 m'lik şerit aralığı yalnızca tek bir irtifa için doğrudur. Bu projede tarama genişliği değiştirilmedi; tezde sınırlılık olarak yazılacak.
 
-## Proje tanımı karşılaştırması (8 Aralık 2026)
+## Proje tanımı karşılaştırması (8 Aralık 2026, tam metne göre güncellendi)
 
-Kaynak: proje tanımı (13 numaralı proje). Tam metin depoda yok; aşağıdaki maddeler kullanıcının alıntıladığı ifadelerden ve CLAUDE.md §1'deki hedeflerden alındı. Tam metin eklenince bu tablo yeniden kontrol edilmeli.
+Kaynak: `docs/proje_tanimi.md` (13 numaralı projenin tam metni). Tablo metni cümle cümle izler; her satırda metindeki ifade, şu anki durum ve adım var. ✅ var · 🟡 kısmen · ❌ yok.
 
-| Tanımdaki madde | Şu anki durum | Hangi adımda |
-|---|---|---|
-| Dağıtık görev paylaşımı (merkezi birim olmadan) | ✅ CBBA (A1.1–A1.5), iki mod, AC10'da 107 görev çakışmasız | Tamamlandı; deneyler A3 (D1–D3) |
-| Görsel simülasyon (İHA'lar gerçekten hareket ediyor) | ✅ Gazebo + PX4 SITL, 2 İHA, canlı rota ve şerit çizimi; CBBA ataması uçuşa bağlandı (A6.1) | A6.1 bitti; 5 İHA D6'da |
-| **Çarpışma önleme, gerçek zamanlı** | ✅ **A6.2: ORCA katmanı** (aşağıda), irtifa ayrımı ek katman; uçuşsuz testli, Gazebo'da henüz uçulmadı | A6.2 (bu adım); Gazebo doğrulaması kullanıcıda |
-| Formasyon koruma manevraları | ❌ Yok | Öneri aşağıda (A8) |
-| Sürü lideri seçimi | ❌ Yok (CLAUDE.md §1: tasarım tamamlanmadı) | Öneri aşağıda (A5 ile birlikte) |
-| Enerji durumunu gözeterek dinamik güncelleme | 🟡 Kısmen: kapasite L_t = azami uçuş süresi (enerji bütçesi) atamada kullanılıyor; uçuş sırasında batarya izlenmiyor, yeniden atama yok | A5 (İHA arızası / batarya ile görev devri, K16) |
-| İletişim kesintisi | 🟡 Altyapı hazır: `network.py` haberleşme grafı alıyor; K19 davranışları ayrıldı; kesinti senaryosu yok | A5 |
-| İHA devre dışı kalınca yeniden paylaşım | ❌ Yok (K16 senaryosu onaylı) | A5 |
-| ROS | ❌ Yok: MAVSDK + gz Python kullanılıyor | Öneri aşağıda (A9) |
-| Gazebo | ✅ Gazebo Harmonic | Tamamlandı |
+| # | Tanımdaki ifade | Şu anki durum | Adım |
+|---|---|---|---|
+| 1 | "birden fazla İHA'nın karmaşık bir görevi (**arama-kurtarma, alan tarama**) … gerçekleştirmesi" | ✅ Alan tarama: CoverageTasks şeritleri (Grøntved vd. 2023, arama-kurtarma bağlamında). 🟡 Arama-kurtarmaya özgü kişi tespiti/doğrulama görevi yok | Tamamlandı; kişi tespiti A7 (planlı) |
+| 2 | "**merkezi bir kontrol birimi olmadan**" | ✅ CBBA (A1.1–A1.5): her İHA kendi teklifini ve uzlaşmasını hesaplıyor; AC10'da 107 görev çakışmasız | Tamamlandı; deneyler A3 |
+| 3 | "**kendi aralarında haberleşerek**" | 🟡 CBBA mesajları (y, z, zaman damgası) tek Python sürecinde ajanlar arasında aktarılıyor; uçuşta iki İHA'nın telemetrisi tek yer istasyonu betiğinden paylaştırılıyor. İHA'lar arası doğrudan haberleşme yok | Satır 11 (MAVLink veri takası) |
+| 4 | "**sürü zekası (Swarm Intelligence)** … dağıtık bir mimaride" | 🟡 CBBA, piyasa/açık artırma tabanlı dağıtık bir yöntem. Klasik sürü zekası algoritmaları (ör. parçacık sürüsü, karınca kolonisi, boids) kullanılmıyor; tezde CBBA'nın sürü zekasıyla ilişkisi kaynakla tartışılmalı | Tez yazımı (kaynak taraması) |
+| 5 | "**sürü lideri seçim algoritmaları**" | ❌ Yok (CBBA lidersiz) | Adım 2 (A8) |
+| 6 | "**ROS** (Robot Operating System) … kullanılarak" | ❌ Yok: MAVSDK + gz Python | Adım 5 (A10) |
+| 7 | "… ve **Gazebo** simülasyon ortamı … sürü davranışları test edilecektir" | ✅ Gazebo Harmonic + PX4 SITL, 2 İHA, canlı rota/şerit çizimi; CBBA ataması uçuşa bağlı (A6.1) | Tamamlandı; 5 İHA D6'da |
+| 8 | "İHA'lar arasındaki **çarpışma önleme** … gerçek zamanlı" | ✅ A6.2: ORCA katmanı (uçuşsuz testli); irtifa ayrımı ek katman. Gazebo'da henüz uçulmadı | Adım 1 (A6.2) — Gazebo doğrulaması kullanıcıda |
+| 9 | "**formasyon koruma manevraları** gerçek zamanlı" | ❌ Yok | Adım 2 (A8) |
+| 10a | "İHA'ların birbirleriyle olan **mesafelerini** … gözeterek görev dağılımını" | 🟡 CBBA puanı İHA'nın kendi konumundan göreve uçuş süresini kullanıyor; İHA'lar arası mesafe atamada yok (yalnızca uçuş öncesi kontrol ve ORCA'da) | Adım 3 (A5) |
+| 10b | "… **enerji durumlarını** gözeterek" | 🟡 Kapasite L_t = azami uçuş süresi (enerji bütçesi) atamada var; uçuş sırasında batarya izlenmiyor | Adım 3 (A5) |
+| 10c | "görev dağılımını **dinamik olarak güncellemesi**" | ❌ Atama uçuştan önce bir kez yapılıyor; uçuş sırasında yeniden atama (İHA arızası, batarya, iletişim kesintisi) yok. Altyapı: `network.py` haberleşme grafı alıyor, K16 arıza senaryosu onaylı | Adım 3 (A5) |
+| 11 | "**MAVLink protokolü üzerinden İHA'lar arası veri takası**" | ❌ PX4 ↔ betik arasında MAVLink telemetrisi var (MAVSDK), ama İHA'lar arası veri takası yok: telemetri ve CBBA mesajları tek betikten paylaşılıyor | Adım 4 (A9) |
+| 12 | "**Python tabanlı kontrol betikleri**" | ✅ `swarm_sim/` (MAVSDK Python), `swarm_core/` (CBBA) | Tamamlandı |
+| 13 | "TUSAŞ LIFT-UP ve TEKNOFEST Sürü İHA kategorisi için başvuru niteliği" | Bağlam; teknik gereksinim içermiyor. Yarışma şartnameleri ayrıca okunmadı | — |
 
-**Yol önerileri (kodlanmadı):**
-- **Formasyon koruma (A8):** Görev atamasıyla çatışmaması için yalnızca geçiş ayaklarında (tarama şeridinde değil) uygulanan, lider–takipçi ya da sanal yapı (virtual structure) tabanlı bir ofset kontrolü. Mevcut ORCA katmanı aynı yere (hız komutu) takıldığı için formasyon hızı "tercih edilen hız" olarak ORCA'ya verilebilir; çarpışma önleme her zaman son katman kalır. Kaynak taraması yapılacak (ör. lider–takipçi ve sanal yapı yöntemleri üzerine derlemeler); yöntem seçilmeden kod yazılmaz.
-- **Lider seçimi (A5 ile):** CBBA'nın kendisi lidersiz. Lider yalnızca koordinasyon görevleri için (ör. formasyon referansı, yeniden atama turunu başlatma) gerekli. Öneri: Bully ya da en küçük kimlik/en yüksek batarya ölçütlü basit bir seçim; iletişim kesintisi ve İHA arızası senaryolarıyla birlikte test edilir. Seçim ölçütü kaynakla gerekçelendirilecek.
-- **ROS (A9):** PX4'ün ROS 2 köprüsü (uXRCE-DDS) ile `swarm_core` değişmeden bir ROS 2 düğümüne sarılabilir: CBBA mesajları (y, z, zaman damgası) bir konu (topic) üzerinden, her İHA ayrı düğüm. Böylece "yer istasyonu betiği telemetriyi paylaştırır" sınırlılığı da kalkar (her İHA kendi düğümünde). Kurulum mevcut PX4/Gazebo'yu bozmadan ayrı bir çalışma alanında denenmeli.
+**Yol sırası (kullanıcı kararı, 8 Aralık 2026).** Her adım kendi planıyla (önce plan, sonra kod; CLAUDE.md §14) başlar. Projenin ana konusu dağıtık görev paylaşımı olarak kalır (CLAUDE.md §10, madde 9); formasyon ve ROS bu konunun önüne geçmez.
+
+1. **Çarpışma önleme (A6.2)** — ORCA eklendi; Gazebo uçuşuyla doğrulanacak.
+2. **Lider seçimi + formasyon koruma (A8).**
+   - *Lider seçimi:* CBBA lidersiz; lider yalnızca koordinasyon işleri için (formasyon referansı, yeniden atama turunu başlatma). Öneri: en küçük kimlik ya da en yüksek batarya ölçütlü basit bir dağıtık seçim (ör. Bully); iletişim kesintisi ve İHA arızasıyla birlikte test edilir. Seçim ölçütü kaynakla gerekçelendirilecek.
+   - *Formasyon koruma:* Görevle çatışmaması için yalnızca geçiş ayaklarında (tarama şeridinde değil), lider–takipçi ya da sanal yapı (virtual structure) tabanlı bir ofset kontrolü. Formasyon hızı ORCA'ya "tercih edilen hız" olarak verilir; çarpışma önleme her zaman son katman kalır. Yöntem kaynak taramasıyla seçilecek.
+3. **Enerji + dinamik güncelleme (A5).** Uçuş sırasında batarya ve İHA arızası izlenir; gerektiğinde kalan görevler CBBA ile yeniden paylaştırılır (K16 senaryosu). İletişim kesintisi `network.py` grafıyla; K19 davranışları burada önem kazanır. İHA'lar arası mesafenin atamaya katılması burada değerlendirilir.
+4. **MAVLink veri takası (A9).** CBBA mesajları ve konum/hız bilgisi İHA'lar arasında MAVLink üzerinden (ör. her İHA'nın kendi betiği, MAVLink mesajlarıyla yayın) aktarılır; "tek betikten paylaştırma" sınırlılığı kalkar. Hangi MAVLink mesajlarının kullanılacağı ayrıca araştırılacak.
+5. **ROS 2 (A10).** PX4'ün ROS 2 köprüsü (uXRCE-DDS) ile `swarm_core` değişmeden ROS 2 düğümlerine sarılır; her İHA ayrı düğüm, CBBA mesajları konu (topic) üzerinden. Kurulum mevcut PX4/Gazebo'yu bozmadan ayrı bir çalışma alanında denenecek.
 
 ## A6.2 — Gerçek zamanlı çarpışma önleme: ORCA (8 Aralık 2026)
 
-- **Yöntem:** ORCA (Optimal Reciprocal Collision Avoidance) — J. van den Berg, S. J. Guy, M. Lin, D. Manocha, "Reciprocal n-Body Collision Avoidance", Robotics Research (ISRR 2009), Springer STAR 70, s. 3–19, 2011. ⚠️ Künye hafızadan; makalenin PDF'i `~/makaleler`'de yok, PDF'ten doğrulanmalı.
+- **Yöntem:** ORCA (Optimal Reciprocal Collision Avoidance) — van den Berg, J., Guy, S. J., Lin, M., Manocha, D. (2011). Reciprocal n-body collision avoidance. *Robotics Research: The 14th International Symposium ISRR*, Springer Tracts in Advanced Robotics, vol. 70, pp. 3–19. DOI: 10.1007/978-3-642-19457-3_1. (Künye kullanıcı tarafından verildi, 8 Aralık 2026.)
 - **Neden ORCA:**
   1. Dağıtık ve karşılıklı: her İHA yalnızca komşunun konum/hızıyla kendi hızını seçer; kaçınmanın yarısını üstlenir (projenin merkezsiz fikriyle uyumlu).
   2. Hız komutu üretir: `fly_to` zaten hız komutu gönderiyor, kod yeniden yazılmadan araya katman olarak takılıyor.
