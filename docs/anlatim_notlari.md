@@ -315,3 +315,10 @@ Yeni özellikler eklendikçe bu dosyanın sonuna yazılır.
   - Düzeltilmiş mod: 44 tur, yaklaşık 8 dakika. Her iki rota da 1200 s'nin altında.
 - **1200 s nereden geliyor:** Grøntved vd. 2023, s. 6, bölüm V-A ("two agents with 1200 s capacity each"). Yazarların kodunda da varsayılan değer bu (`main.py:148`). Veri setinde kapasite bilgisi yok.
 - **Hocaya nasıl anlatırım:** "Algoritma artık uçtan uca çalışıyor: veri setinden görevleri alıyor, İHA'lar merkez olmadan anlaşıyor ve sonuç doğrudan simülasyondaki uçuş arayüzüne verilebiliyor."
+
+### 5.9 CBBA sonucunu Gazebo uçuşuna bağlama (8 Aralık 2026)
+- **Ne yapıldı:** İki İHA'lı uçuş artık görevleri elle almak yerine CBBA ile paylaştırabiliyor: `fly_multi --cbba corrected --tasks ...`. Atama, görselleştirmeye kaynak alanı "cbba" olarak ve şerit yönleriyle birlikte gönderiliyor.
+- **Güvenlik kontrolü:** Çarpışmadan kaçınma olmadığı için uçuştan önce iki rotanın kesişip kesişmediği ve İHA'lar arası mesafe hesaplanıyor. Bu, elle atamada yaptığımız hesabın aynısı. Rotalar güvensizse uçuş başlamıyor.
+- **Çıkan sonuç:** 8 görevde CBBA, elle yaptığımız atamanın tersini seçti. (0,0)'daki İHA kuzeye giderken diğer İHA'nın kalkış noktasının üstünden geçiyor; en kısa mesafe 2,7 m.
+- **Nedeni:** Makalede iki İHA aynı noktadan kalkıyor ve algoritma İHA'ların birbirine çarpıp çarpmayacağını hiç hesaba katmıyor. Görevleri çakışmasız paylaştırmak, rotaların güvenli olması anlamına gelmiyor.
+- **Hocaya nasıl anlatırım:** "CBBA bir görevin iki İHA'ya birden verilmesini önlüyor, ama iki İHA'nın havada yaklaşmasını önlemiyor. Bunu uçuştan önce otomatik kontrol ediyoruz ve tezde sınırlılık olarak yazıyoruz."

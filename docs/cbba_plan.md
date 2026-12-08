@@ -649,7 +649,7 @@ S_i^{p_i} = Σ_{j ∈ p_i}  λ^{τ_ij(p_i)} · c̄_j                            
 | `d_a` | 9 m | [G Eq. 7] türetilmiş | |
 | `c̄_j` | 1 | [G §IV-A] "sabit"; [T23 Task.py:13] | K3 ✅ |
 | `ω` (azami atama çarpanı) | 15 | [G §V] → Turner 2017; [T23 CBBA.py:72] `removal_threshold = 15` | Tanım koddan (K5 ✅) |
-| Kapasite (D1) | 2 İHA × **1200 s** | [G §V, §V-A, Fig. 2–3] | ⚠️ Yazarların sonuç dosyalarında farklı değerler gözlemlendi (C10) |
+| Kapasite (D1) | 2 İHA × **1200 s** | [G §V-A, PDF s. 6: "using two agents with 1200 s capacity each" ve "two agents, each with a 1200 s capacity"; Fig. 2 (s. 6) ve Fig. 3 (s. 7) alt yazıları]. Yazarların kodu: `trajallocpy_2023/main.py:148` (`capacity = 1200`), `run_experiments.sh:3-4` (yorum satırı). Veri seti (CoverageTasks JSON) kapasite içermiyor. **Kaynak makale; bizim seçimimiz değil.** | ⚠️ Yazarların sonuç dosyalarında farklı değerler gözlemlendi (C10) |
 | Kapasite (ölçeklenebilirlik) | 2: 1500 · 4: 750 · 6: 600 · 8/10/12/14: 500 s | [G Fig. 4–5] | ⚠️ İHA sayıları 2'şer adımla. Deney betiğinde farklı değerler gözlemlendi (C10) |
 | Ağ | Tam bağlı | [G §V]; [T23 Experiment.py:27] | |
 | Depot | Rastgele, ortak | [G §V-A]; [T23 main.py:83-84, CoverageProblem.py:69-74] | K4 ✅ |
@@ -1023,3 +1023,24 @@ Raporda iki karşılaştırma ayrı tablolarda verilir ve bu bölümdeki gözlem
 | 4 | Karar eşiği |
 | 5 | Doğrulama görevi ödülü ve bekleme süresi (K17) |
 | 6 | Kesin model listesi ve eğitim ayarları |
+
+
+## A6.1 — CBBA atamasını iki İHA'lı Gazebo uçuşuna bağlama (8 Aralık 2026)
+
+- **Kullanıcı isteği:** `fly_multi --cbba MODE --tasks ...`: görevleri elle vermek yerine `run_cbba` çalışsın, atama `source="cbba"` ile gönderilsin, iki İHA uçsun. Uçuş için görev alt kümesi (varsayılan: A0.4.2'deki 8 görev, **test ayarı**).
+- **Kod:**
+  - `swarm_sim/cbba_assign.py`: `plan_cbba` (alt küme veri seti sırasında → `run_cbba`), `oriented` (ters şerit için waypoint'leri çevirir), `planned_routes`, `safety_report`.
+  - `swarm_sim/separation.py`: `tests/test_fly_multi.py`'deki mesafe hesabı uçuş koduna taşındı (aynı model, aynı eşikler: kesişme yok, 5. s'den sonra ≥ 10 m; **test ayarı**).
+  - `fly_multi`: `--cbba`, `--tasks`, `--capacity` (varsayılan 1200 s, kaynak yukarıda), `--allow-close`. Uçuştan önce mesafe kontrolü **her atamada** (elle de) çalışır; güvensizse MAVSDK'ya bağlanmadan durur.
+  - `fake_mission --two --cbba MODE [--tasks ...]`: aynı atamayı uçuşsuz gönderir, mesafe sonucunu yazdırır.
+- **Gözlem (8 görev, başlangıç (0,0)/(0,3), 1200 s):**
+
+  | Mod | Tur | İHA-1 (0,0) | İHA-2 (0,3) | Rota süresi (s) |
+  |---|---|---|---|---|
+  | paper_compat | 6 | 25, 44, 43, 41 | 1, 3, 2, 4 | 161,1 / 126,1 |
+  | corrected | 8 | 25, 44, 43, 41 | 1, 2, 4, 3 (1 ve 2 ters) | 161,1 / 116,1 |
+
+  CBBA, elle atamanın tersini seçiyor: kuzeybatı görevleri (0,0)'daki İHA-1'e gidiyor. İHA-1 kuzeye uçarken İHA-2'nin kalkış noktası (0,3) üzerinden geçiyor: rotalar kesişiyor, en kısa mesafe **2,72 m (1,7. s)**, 5. s'den sonra en kısa 8,1 m < 10 m → **güvensiz**; `fly_multi` uçuşu başlatmıyor.
+  - **Neden:** Makalede iki İHA'nın başlangıcı ortak [G §V]; puan, İHA'ların birbirine göre konumunu ve zamanlamasını içermez. Kalkış noktalarının 3 m aralığı bizim test ayarımız.
+  - **Sınırlılık (tezde yazılacak):** CBBA çakışmasız GÖREV ataması üretir, çakışmasız ROTA üretmez. Çarpışmadan kaçınma bu projenin kapsamında değil (CLAUDE.md §15).
+  - **Seçenekler (karar kullanıcıda):** (1) `--allow-close` ile yalnızca simülasyonda bilerek uçmak; (2) kalkış düzenini değiştirmek: aynı iki görev kümesi İHA'lar arasında yer değiştirseydi (elle atamadaki düzen) rotalar kesişmiyor, 5. s sonrası en kısa 10,14 m (güvenli, eşiğin hemen üstünde); ancak kalkış noktaları değişince CBBA'nın yeni sonucu ayrıca kontrol edilmeli; (3) farklı uçuş irtifaları; (4) uçuş için başka bir görev alt kümesi.

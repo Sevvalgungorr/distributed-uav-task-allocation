@@ -1,10 +1,16 @@
-"""İki İHA ile elle atanmış CoverageTasks görevlerini aynı anda uçar (PX4 SITL + MAVSDK 4.x).
+"""İki İHA ile CoverageTasks görevlerini aynı anda uçar (PX4 SITL + MAVSDK 4.x).
 
-Plan: docs/cbba_plan.md, A0.4.2. Bu CBBA DEĞİLDİR: görevleri kullanıcı seçer (source="manual").
-CBBA geldiğinde aynı atama mesajı source="cbba" ile gönderilecek; uçuş ve çizim kodu aynı kalır.
+Plan: docs/cbba_plan.md, A0.4.2 (elle atama) ve A6.1 (CBBA ataması).
+  Elle:  görevleri kullanıcı seçer (source="manual").
+  CBBA:  --cbba MODE ile verilen görev alt kümesini run_cbba iki İHA arasında paylaştırır
+         (source="cbba", şerit yönleri dahil). Uçuş ve çizim kodu aynı.
 
 Kullanım (iki PX4 de "Ready for takeoff" dedikten sonra):
     python -m swarm_sim.fly_multi ~/suruiha/scenarios/AC10_0000.json --uav1 1 2 3 4 --uav2 25 44 43 41
+    python -m swarm_sim.fly_multi ~/suruiha/scenarios/AC10_0000.json --cbba corrected --tasks 1 2 3 4 25 44 43 41
+
+Uçuştan önce iki rota arasındaki mesafe kontrol edilir (swarm_sim/separation.py); güvensizse
+uçuş başlamaz (yalnızca --allow-close ile; o zaman bile uyarı yazılır).
 
 Ön koşul (CLAUDE.md §15): Gazebo'da x500_vis_0 (0,0) ve x500_vis_1 (0,3); PX4 -i 0 ve -i 1.
     -i 0 -> MAVSDK portu 14540, Sistem ID 1;  -i 1 -> 14541, Sistem ID 2  (multi_takeoff_land.py)
@@ -30,6 +36,8 @@ from mavsdk.asyncio.plugins.offboard import OffboardAsync, OffboardError, Veloci
 
 from swarm_core.dataset import load_boundary, load_obstacles, load_tasks
 from swarm_core.environment import Environment
+from swarm_core.params import CAPACITY_D1_S
+from swarm_sim import cbba_assign
 from swarm_sim.fly_task import LocalFrame, fly_mission
 from swarm_sim.mission_events import MissionEventSender
 from swarm_sim.multi_takeoff_land import UavLink, arm, connect, land, prepare, run_phase, takeoff
@@ -78,15 +86,40 @@ async def mission(uav, plan, env, events):
     print(f"  {tag}Butun gorevler tamamlandi; digeri bitene kadar havada bekliyor.")
 
 
-def parse_args():
-    p = argparse.ArgumentParser(description="Iki IHA ile elle atanmis gorevleri ayni anda ucar.")
+def parse_args(argv=None):
+    p = argparse.ArgumentParser(description="Iki IHA ile gorevleri ayni anda ucar (elle ya da CBBA atamasi).")
     p.add_argument("scenario", help="Senaryo dosyasi, ornek: ~/suruiha/scenarios/AC10_0000.json")
-    p.add_argument("--uav1", type=int, nargs="+", required=True, help="IHA-1 (Sistem ID 1) gorevleri, sirayla")
-    p.add_argument("--uav2", type=int, nargs="+", required=True, help="IHA-2 (Sistem ID 2) gorevleri, sirayla")
-    return p.parse_args()
+    p.add_argument("--uav1", type=int, nargs="+", help="Elle: IHA-1 (Sistem ID 1) gorevleri, sirayla")
+    p.add_argument("--uav2", type=int, nargs="+", help="Elle: IHA-2 (Sistem ID 2) gorevleri, sirayla")
+    p.add_argument("--cbba", choices=cbba_assign.MODES, help="CBBA ile ata (paper_compat ya da corrected)")
+    p.add_argument("--tasks", type=int, nargs="+", help="CBBA'nin paylastiracagi gorevler "
+                   "(varsayilan: A0.4.2'deki 8 gorev, test ayari)")
+    p.add_argument("--capacity", type=float, default=CAPACITY_D1_S,
+                   help="CBBA kapasitesi, s (varsayilan 1200: Gronved 2023 s.6, V-A)")
+    p.add_argument("--allow-close", action="store_true",
+                   help="Mesafe kontrolu basarisiz olsa da uc (yalnizca simulasyon; uyari yazilir)")
+    a = p.parse_args(argv)
+    if a.cbba:
+        if a.uav1 or a.uav2:
+            p.error("--cbba ile --uav1/--uav2 birlikte verilmez")
+        a.tasks = a.tasks or [t for ids in DEFAULT_ASSIGNMENT.values() for t in ids]
+    elif not (a.uav1 and a.uav2):
+        p.error("ya --uav1 ve --uav2, ya da --cbba MODE verin")
+    return a
 
 
-async def main(scenario_path, task_lists):
+def cbba_task_lists(scenario_path, task_ids, mode, capacity_s):
+    """CBBA atamasını hesaplar ve yazdırır -> (görev listeleri, yön listeleri)."""
+    starts = start_points(scenario_path, 2)
+    al = cbba_assign.plan_cbba(scenario_path, task_ids, starts, mode, capacity_s)
+    print(f"CBBA ({mode}, kapasite {capacity_s:.0f} s): {al.iterations} turda yakinsadi")
+    for u in (1, 2):
+        print(f"  IHA-{u}: gorevler {al.assignment[u]}, ters {al.reversed[u]}, "
+              f"rota suresi {al.route_costs[u]:.1f} s")
+    return [al.assignment[1], al.assignment[2]], [al.reversed[1], al.reversed[2]]
+
+
+async def main(scenario_path, task_lists, source="manual", reversed_lists=None, allow_close=False):
     all_tasks = {t.task_id: t for t in load_tasks(scenario_path)}
     for i, ids in enumerate(task_lists, start=1):
         unknown = [t for t in ids if t not in all_tasks]
@@ -98,15 +131,28 @@ async def main(scenario_path, task_lists):
         print(f"HATA: ayni gorev iki IHA'ya atanmis: {sorted(shared)}")
         return
 
+    reversed_lists = reversed_lists or [[False] * len(ids) for ids in task_lists]
+    starts = start_points(scenario_path, 2)
+    assignment = {1: list(task_lists[0]), 2: list(task_lists[1])}
+    rev_flags = {1: list(reversed_lists[0]), 2: list(reversed_lists[1])}
+    report = cbba_assign.safety_report(scenario_path, assignment, {1: starts[0], 2: starts[1]}, rev_flags)
+    print("Mesafe kontrolu: " + cbba_assign.describe(report))
+    if not report["ok"]:
+        if not allow_close:
+            print("HATA: rotalar guvenli degil (carpismadan kacinma yok); ucus baslatilmadi. "
+                  "Yalnizca simulasyonda bilerek ucmak icin --allow-close.")
+            return
+        print("UYARI: --allow-close verildi; guvensiz rotalarla uculuyor (yalnizca simulasyon).")
+
     env = Environment(load_boundary(scenario_path), load_obstacles(scenario_path))
     geo = GeoFrame(*read_world_origin(WORLDS_DIR / f"{world_name_for(scenario_path)}.sdf"))
-    starts = start_points(scenario_path, 2)
     uavs = [UavLink("IHA1", 0), UavLink("IHA2", 1)]
-    plans = {u.name: {"start": s, "tasks": [all_tasks[t] for t in ids]}
-             for u, s, ids in zip(uavs, starts, task_lists)}
+    plans = {u.name: {"start": s, "tasks": [cbba_assign.oriented(all_tasks[t], r) for t, r in zip(ids, revs)]}
+             for u, s, ids, revs in zip(uavs, starts, task_lists, reversed_lists)}
     print(f"Senaryo: {scenario_path}, {len(all_tasks)} gorev")
     for u in uavs:
-        print(f"  {u.prefix}baslangic {plans[u.name]['start']}, gorevler {[t.task_id for t in plans[u.name]['tasks']]}")
+        print(f"  {u.prefix}baslangic {plans[u.name]['start']}, gorevler {[t.task_id for t in plans[u.name]['tasks']]} "
+              f"(kaynak {source})")
     print("SINIRLILIK: carpismadan kacinma yok; guvenlik gorev seciminde (rotalar kesismemeli).")
 
     async with AsyncExitStack() as stack:
@@ -123,8 +169,9 @@ async def main(scenario_path, task_lists):
 
         # Görselleştirme arayüzü (A0.0.5): iki İHA'nın ataması TEK mesajda, başlangıç noktalarıyla
         events = MissionEventSender()
-        events.send_assignment({u.expected_system_id: ids for u, ids in zip(uavs, task_lists)}, "manual",
-                               scenario_path, start={u.expected_system_id: s for u, s in zip(uavs, starts)})
+        events.send_assignment({u.expected_system_id: ids for u, ids in zip(uavs, task_lists)}, source,
+                               scenario_path, start={u.expected_system_id: s for u, s in zip(uavs, starts)},
+                               reversed_flags={u.expected_system_id: r for u, r in zip(uavs, reversed_lists)})
         try:
             await run_phase("2. Hazirlik (ucus modu, saglik, kalkis irtifasi)", uavs, prepare)
             for u, s in zip(uavs, starts):
@@ -150,4 +197,8 @@ async def main(scenario_path, task_lists):
 
 if __name__ == "__main__":
     args = parse_args()
-    asyncio.run(main(args.scenario, [args.uav1, args.uav2]))
+    if args.cbba:
+        lists, revs = cbba_task_lists(args.scenario, args.tasks, args.cbba, args.capacity)
+        asyncio.run(main(args.scenario, lists, "cbba", revs, args.allow_close))
+    else:
+        asyncio.run(main(args.scenario, [args.uav1, args.uav2], allow_close=args.allow_close))

@@ -23,7 +23,9 @@ OMEGA = 15         # azami atama çarpanı ω: bir görev demetten ilk kaybedile
                    # [G §V] -> Turner 2017; tanım [T23 CBBA.py:72, 238, 421-423] (K5)
 
 # --- Kapasite L_t = azami uçuş süresi, saniye [G §V] ---
-CAPACITY_D1_S = 1200.0      # D1, 2 İHA                         [G §V, §V-A, Fig. 2–3]
+CAPACITY_D1_S = 1200.0      # D1, 2 İHA                         [G §V-A, PDF s. 6: "two agents with 1200 s
+                            #   capacity each"; Fig. 2 (s. 6), Fig. 3 (s. 7) alt yazıları]. Yazarların
+                            #   kodunda da varsayılan: trajallocpy main.py:148. Veri setinde kapasite YOK.
 CAPACITY_D1_ALT_S = 1500.0  # D1 ek karşılaştırma (K15)         yazarların sonuç dosyası
                             #   2robots_1500capacity_AC300.csv (C10)
 CAPACITY_SCALABILITY_S = {  # D2/D3, İHA sayısı -> kapasite    [G Fig. 4–5 açıklaması]

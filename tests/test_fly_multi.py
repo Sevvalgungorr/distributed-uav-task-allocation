@@ -17,46 +17,14 @@ from shapely.geometry import LineString
 from swarm_core.dataset import load_tasks
 from swarm_sim import fly_task
 from swarm_sim.fly_multi import DEFAULT_ASSIGNMENT, start_points
-from swarm_sim.fly_task import A_MAX, V_MAX, LocalFrame, fly_mission, transit_waypoints
+from swarm_sim.fly_task import LocalFrame, fly_mission, transit_waypoints
+from swarm_sim.separation import DT, separation_over_time
 from swarm_sim.mission_events import build_assignment
 from swarm_viz import fake_mission
 from swarm_viz import route as rt
 
 SCENARIO = "scenarios/AC10_0000.json"
 SOUTH = [83, 82, 81, 80]          # reddedilen seçenek (güney şeritleri)
-DT = 0.1
-
-
-def ramp_positions(points, v=V_MAX, a=A_MAX, dt=DT):
-    """Her köşede durarak, hız rampasıyla çoklu çizgi boyunca konumlar (dt aralıklı)."""
-    out = []
-    for p, q in zip(points, points[1:]):
-        d = math.dist(p, q)
-        if d < 1e-9:
-            continue
-        ta = v / a
-        if a * ta * ta > d:                          # tam hıza çıkamadan yavaşlamaya başlar
-            ta, vpk, tt = math.sqrt(d / a), math.sqrt(d * a), 2 * math.sqrt(d / a)
-        else:
-            vpk, tt = v, 2 * ta + (d - a * ta * ta) / v
-        for k in range(int(tt / dt) + 1):
-            s = k * dt
-            if s < ta:
-                x = 0.5 * a * s * s
-            elif s > tt - ta:
-                x = d - 0.5 * a * (tt - s) ** 2
-            else:
-                x = 0.5 * a * ta * ta + vpk * (s - ta)
-            out.append((p[0] + (q[0] - p[0]) * x / d, p[1] + (q[1] - p[1]) * x / d))
-    return out
-
-
-def separation_over_time(r1, r2):
-    p1, p2 = ramp_positions(r1), ramp_positions(r2)
-    n = max(len(p1), len(p2))
-    p1 += [p1[-1]] * (n - len(p1))
-    p2 += [p2[-1]] * (n - len(p2))
-    return [math.dist(a, b) for a, b in zip(p1, p2)]
 
 
 @pytest.fixture(scope="module")

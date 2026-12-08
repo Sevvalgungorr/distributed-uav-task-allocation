@@ -8,11 +8,14 @@ Kullanım (Gazebo ve live_markers açıkken):
   python -m swarm_viz.fake_mission                         # tek İHA: AC10_0000, görev 1 2 3 4, İHA 1
   python -m swarm_viz.fake_mission --tasks 5 6 --uav 2 --step 2
   python -m swarm_viz.fake_mission --two                   # iki İHA: fly_multi.DEFAULT_ASSIGNMENT
+  python -m swarm_viz.fake_mission --two --cbba corrected  # iki İHA: aynı 8 görevi CBBA paylaştırır
+  python -m swarm_viz.fake_mission --two --cbba corrected --tasks 1 2 3 4 25 44 43 41
 """
 
 import argparse
 import heapq
 import math
+import sys
 import time
 
 from swarm_core.dataset import load_tasks
@@ -56,10 +59,14 @@ def schedule_two(scenario, assignment, speed=FAKE_SPEED_MS, transit=FAKE_TRANSIT
     return [heapq.heappop(out) for _ in range(len(out))]
 
 
-def run_two(scenario, assignment, starts, sender=None, sleep=time.sleep):
+def run_two(scenario, assignment, starts, sender=None, sleep=time.sleep, source="manual", reversed_flags=None):
     sender = sender or MissionEventSender()
-    print(f"Atama gonderiliyor (tek mesaj): {assignment}, baslangiclar {starts} ({scenario})")
-    sender.send_assignment(assignment, "manual", scenario, start=starts)
+    print(f"Atama gonderiliyor (tek mesaj, kaynak {source}): {assignment}, baslangiclar {starts} ({scenario})")
+    if reversed_flags is None:
+        sender.send_assignment(assignment, source, scenario, start=starts)
+    else:
+        print(f"  ters: {reversed_flags}")
+        sender.send_assignment(assignment, source, scenario, reversed_flags=reversed_flags, start=starts)
     sleep(STEP_S)
     for uav in assignment:
         sender.send_event(uav, "takeoff")
@@ -81,8 +88,21 @@ def cli():
     p.add_argument("--uav", type=int, default=1, help="Sistem ID (renk: 1 mavi, 2 turuncu)")
     p.add_argument("--step", type=float, default=STEP_S, help="olaylar arasi bekleme, s (test ayari)")
     p.add_argument("--two", action="store_true", help="iki IHA: fly_multi.DEFAULT_ASSIGNMENT ve baslangiclari")
+    p.add_argument("--cbba", choices=("paper_compat", "corrected"),
+                   help="--two ile: atamayi CBBA yapsin (--tasks verilmezse DEFAULT_ASSIGNMENT'taki 8 gorev)")
     a = p.parse_args()
-    if a.two:
+    if a.two and a.cbba:
+        from swarm_sim import cbba_assign
+        from swarm_sim.fly_multi import DEFAULT_ASSIGNMENT, start_points
+        ids = a.tasks if "--tasks" in sys.argv else [t for v in DEFAULT_ASSIGNMENT.values() for t in v]
+        starts = dict(zip((1, 2), start_points(a.scenario, 2)))
+        al = cbba_assign.plan_cbba(a.scenario, ids, [starts[1], starts[2]], a.cbba)
+        print(f"CBBA ({a.cbba}): {al.iterations} tur; rota sureleri "
+              f"{ {u: round(c, 1) for u, c in al.route_costs.items()} } s")
+        print("Mesafe kontrolu: " + cbba_assign.describe(
+            cbba_assign.safety_report(a.scenario, al.assignment, starts, al.reversed)))
+        run_two(a.scenario, al.assignment, starts, source="cbba", reversed_flags=al.reversed)
+    elif a.two:
         from swarm_sim.fly_multi import DEFAULT_ASSIGNMENT, start_points
         starts = dict(zip(DEFAULT_ASSIGNMENT, start_points(a.scenario, len(DEFAULT_ASSIGNMENT))))
         run_two(a.scenario, DEFAULT_ASSIGNMENT, starts)
