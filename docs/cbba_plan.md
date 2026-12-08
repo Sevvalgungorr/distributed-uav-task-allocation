@@ -851,6 +851,7 @@ A0 harita / Gazebo işaretçileri      → aynı kod; panelde "CBBA"
 | D1 | Bizim uygulamamız makaledeki sonuca ulaşıyor mu? | 2 İHA × 1200 s (+ K15: 1500 s), 300 ortam; yörünge ve nokta puanlama; `paper_compat` modu | İki ayrı karşılaştırma (C10): (1) makale metnindeki değerler: 554.920 s, %6, %1,9; (2) yazarların sonuç dosyalarından hesaplanan değerler, ortam ortam |
 | D2 | Ölçeklenebilirlik | 2–14 İHA, 2'şer adım | 972 → 229 s [G Fig. 4] |
 | D3 | Yakınsama | D2 ile aynı | [G Fig. 5] |
+| D1-E | CBBA ile eşik tabanlı model (Bonabeau vd. 1996; Krieger vd. 2000) karşılaştırması | D1 koşulları; ölçütler A8 → "D1-E" | Makalede yok (katkı; proje tanımındaki "sürü zekası") |
 | D4 | Paket kaybı | D1 koşulları + K7 | Makalede yok (katkı) |
 | D5 | İHA arızası, yeniden atama, lider kaybı | D1/D2 + olaylar (K8, K16) | Makalede yok (katkı) |
 | D6 | Gazebo gösterimi | AC10_0000, 5 İHA × 600 s | Makalede yok |
@@ -1074,7 +1075,7 @@ Kaynak: `docs/proje_tanimi.md` (13 numaralı projenin tam metni). Tablo metni c�
 | 1 | "birden fazla İHA'nın karmaşık bir görevi (**arama-kurtarma, alan tarama**) … gerçekleştirmesi" | ✅ Alan tarama: CoverageTasks şeritleri (Grøntved vd. 2023, arama-kurtarma bağlamında). 🟡 Arama-kurtarmaya özgü kişi tespiti/doğrulama görevi yok | Tamamlandı; kişi tespiti A7 (planlı) |
 | 2 | "**merkezi bir kontrol birimi olmadan**" | ✅ CBBA (A1.1–A1.5): her İHA kendi teklifini ve uzlaşmasını hesaplıyor; AC10'da 107 görev çakışmasız | Tamamlandı; deneyler A3 |
 | 3 | "**kendi aralarında haberleşerek**" | 🟡 CBBA mesajları (y, z, zaman damgası) tek Python sürecinde ajanlar arasında aktarılıyor; uçuşta iki İHA'nın telemetrisi tek yer istasyonu betiğinden paylaştırılıyor. İHA'lar arası doğrudan haberleşme yok | Satır 11 (MAVLink veri takası) |
-| 4 | "**sürü zekası (Swarm Intelligence)** … dağıtık bir mimaride" | 🟡 Üç katmanlı bağlantı (A8 planı): **hareket katmanında** Reynolds sürü kuralları (ayrılma, hizalanma, bir arada kalma; Reynolds 1987) ve ORCA (A6.2); **görev katmanında** CBBA (açık artırma tabanlı, dağıtık); **karşılaştırma için** sosyal böceklerden gelen eşik tabanlı görev seçimi modeli (Bonabeau vd. 1996). Şu an yalnızca CBBA ve ORCA kodda var | Adım 2 (A8) + deneyler (A3) |
+| 4 | "**sürü zekası (Swarm Intelligence)** … dağıtık bir mimaride" | 🟡 Üç katmanlı bağlantı (A8 planı): **hareket katmanında** Reynolds sürü kuralları (ayrılma, hizalanma, bir arada kalma; Reynolds 1987) ve ORCA (A6.2); **görev katmanında** CBBA (açık artırma tabanlı, dağıtık); **karşılaştırma için** sosyal böceklerden gelen eşik tabanlı görev seçimi modeli (Bonabeau vd. 1996; robotlarda Krieger vd. 2000), deney D1-E. Şu an yalnızca CBBA ve ORCA kodda var | Adım 2 (A8) + deneyler (A3) |
 | 5 | "**sürü lideri seçim algoritmaları**" | ❌ Yok (CBBA lidersiz) | Adım 2 (A8) |
 | 6 | "**ROS** (Robot Operating System) … kullanılarak" | ❌ Yok: MAVSDK + gz Python | Adım 5 (A10) |
 | 7 | "… ve **Gazebo** simülasyon ortamı … sürü davranışları test edilecektir" | ✅ Gazebo Harmonic + PX4 SITL, 2 İHA, canlı rota/şerit çizimi; CBBA ataması uçuşa bağlı (A6.1) | Tamamlandı; 5 İHA D6'da |
@@ -1131,7 +1132,7 @@ Kaynak: `docs/proje_tanimi.md` (13 numaralı projenin tam metni). Tablo metni c�
 
 ## A8 — Lider seçimi ve formasyon koruma (PLAN, 8 Aralık 2026; kod yok)
 
-Durum: **plan aşaması, onay bekliyor.** Kullanıcı kararları (8 Aralık 2026): formasyon iki katmanlı (lider–takipçi + Reynolds kuralları); senaryo kalkış → formasyonla gidiş → dağılma ve CBBA görevleri → toplanma → formasyonla dönüş; lider seçim algoritmasıyla belirlenir, düşerse yeniden seçilir; formasyonda da ORCA açık.
+Durum: **plan onaylandı (kullanıcı, 8 Aralık 2026); kod henüz yok.** Tek değişiklik: lider kalp atışı zaman aşımı 1 s → 3 s. Kullanıcı kararları (8 Aralık 2026): formasyon iki katmanlı (lider–takipçi + Reynolds kuralları); senaryo kalkış → formasyonla gidiş → dağılma ve CBBA görevleri → toplanma → formasyonla dönüş; lider seçim algoritmasıyla belirlenir, düşerse yeniden seçilir; formasyonda da ORCA açık.
 
 ### Kaynaklar (künyeler doi.org / Crossref kaydından doğrulandı, 8 Aralık 2026)
 
@@ -1160,7 +1161,7 @@ Notlar:
 | F4 Formasyonla dönüş | Lider kalkış noktasına döner; takipçiler formasyonda | **Açık** | — | Açık |
 | F5 İniş | Tüm İHA'lar iner | — | — | Kapalı (dikey) |
 
-- **Giriş noktası ve toplanma noktası:** Veri setinde yok. Öneri: giriş = CBBA atamasındaki ilk görevlerin ortalama giriş noktası; toplanma = tarama alanının kalkışa en yakın köşesi. → **bizim seçimimiz**, onay bekliyor.
+- **Giriş noktası ve toplanma noktası:** Veri setinde yok. Öneri: giriş = CBBA atamasındaki ilk görevlerin ortalama giriş noktası; toplanma = tarama alanının kalkışa en yakın köşesi. → **bizim seçimimiz** (onaylandı). Gerekçe: giriş noktası İHA'ları ilk görevlerine kısa yoldan dağıtır; kalkışa en yakın köşe dönüş yolunu kısaltır.
 - Görev katmanı formasyondan bağımsız kalır: formasyon yalnızca F1 ve F4'te, görev puanını değiştirmez. Projenin ana konusu (dağıtık görev paylaşımı) böylece korunur (CLAUDE.md §10, madde 9).
 - **Ölçüm etkisi:** F1/F4 süresi görev tamamlama süresine dahil edilmez, ayrı raporlanır; Grøntved vd. 2023 ile karşılaştırma yalnızca F2 üzerinden yapılır.
 
@@ -1178,25 +1179,26 @@ Her kontrol adımında (A6.2'deki 10 Hz döngüsü) takipçi için hız şöyle 
 
 Neden iki katman: Katman 1 formasyon **şeklini** belirler (hangi İHA nerede). Katman 2 şekil bozulduğunda (ör. ORCA bir İHA'yı ittiğinde, lider ani dönüş yaptığında) grubun dağılmadan yumuşak toparlanmasını sağlar. Reynolds'ın "ayrılma" kuralı yumuşak bir itme; **çarpışma garantisi ORCA'dadır**, ayrılma kuralı ona güvenlik payı katmaz.
 
-Parametreler (kaynağı yok → **bizim seçimimiz**, ilk denemede test ayarı olarak işaretlenecek):
+Parametreler (kaynağı yok → hepsi **bizim seçimimiz**, kullanıcı 8 Aralık 2026'da onayladı; kodda "bizim seçimimiz" yorumuyla `params.py`'ye girecek):
 
-| Parametre | Öneri | Gerekçe |
+| Parametre | Değer (bizim seçimimiz) | Kısa gerekçe |
 |---|---|---|
 | Formasyon şekli | 2 İHA: yan yana; 3+ İHA: V | Yaygın şekiller; kaynakla gerekçelendirilecek → doğrulanmalı |
 | Ofset `|d_i|` | 15 m | ORCA birleşik yarıçapı 11 m (A6.2) + pay; formasyonda ORCA sürekli devreye girmesin |
 | İrtifa | A6.1 ek'teki katmanlar (İHA başına +5 m) korunur | Kalkış/iniş güvenliği aynı kalsın |
 | `k_p` | 0,5 1/s | Ofset hatası 2 s içinde yarıya insin; Gazebo'da ayarlanacak |
-| `w_s, w_a, w_c` | 1,0 / 0,5 / 0,3 | İlk deneme değeri; ayrılma en baskın |
+| `w_s, w_a, w_c` | 1,0 / 0,5 / 0,3 | Ayrılma en baskın (güvenlik), hizalanma formasyon yönünü korur, bir arada kalma en zayıf (lider–takipçi katmanı zaten toplar); Gazebo'da ayarlanacak |
 | Komşuluk yarıçapı (Reynolds) | 30 m | Formasyon ofsetinin 2 katı |
 
 ### Lider seçimi
 
 - **Algoritma:** Bully (Garcia-Molina 1982). Her İHA'nın bir önceliği var; en yüksek öncelikli canlı İHA lider olur. Lider kalp atışı (heartbeat) mesajı göndermeyi keserse, onu fark eden İHA seçim başlatır.
-- **Öncelik ölçütü (öneri):** önce batarya yüzdesi, eşitlikte küçük İHA kimliği. Batarya modeli A5'te gelecek; o zamana kadar yalnızca kimlik kullanılır. → **bizim seçimimiz**, onay bekliyor.
+- **Öncelik ölçütü:** önce batarya yüzdesi, eşitlikte küçük İHA kimliği. Batarya modeli A5'te gelecek; o zamana kadar yalnızca kimlik kullanılır. → **bizim seçimimiz** (onaylandı). Gerekçe: dönüşü yönetecek liderin en uzun dayanacak İHA olması gerekir; kimlik eşitliği belirlenimci (her İHA aynı sonucu bulur) kılar.
 - **Lider düşerse:**
   - F1/F4'te: yeni lider seçilir; takipçiler yeni liderin konumuna göre ofsetleri yeniden hesaplar (formasyondaki boş yer kapanır). Yeni lider rotaya kaldığı yerden devam eder.
   - F2'de: liderin rolü yalnızca toplanma/dönüş için gerekli olduğundan seçim yapılır, ama görev etkisi A5'in konusudur (düşen İHA'nın şeritleri CBBA ile yeniden paylaştırılır, K16).
-- **Kalp atışı zaman aşımı:** öneri 1 s (10 kontrol adımı) → **bizim seçimimiz**.
+- **Kalp atışı zaman aşımı:** **3 s** → **bizim seçimimiz** (kullanıcı kararı, 8 Aralık 2026). Gerekçe: MAVLink HEARTBEAT genelde 1 Hz gönderilir; art arda 3 kayıp liderin düştüğü sayılır, tek bir kayıp paket yanlış seçim başlatmaz.
+  - Not: MAVLink Heartbeat/Connection Protocol belgesi (mavlink.io/en/services/heartbeat.html) radyo bağlantılarında 1 Hz ve **4–5** kayıp mesajdan sonra kopukluk kabulünü tipik örnek olarak veriyor ve eşiğin kanala bağlı olduğunu söylüyor. 3 kayıp bundan daha hızlı tepki verir (daha erken seçim, ama yanlış alarm riski biraz daha yüksek); D5'te 3 ve 5 s ile karşılaştırılabilir.
 - **Haberleşme:** A9'a kadar seçim mesajları tek betik içinde (A6.2'deki `Board` gibi) aktarılır; bu sınırlılık A9'da MAVLink'e taşınır.
 - **Not:** Bully tam bağlı ağ varsayar. İletişim kesintisi (A5) altında ağın bölünmesi iki lider doğurabilir; bu durum test edilecek ve tezde tartışılacak.
 
@@ -1205,13 +1207,75 @@ Parametreler (kaynağı yok → **bizim seçimimiz**, ilk denemede test ayarı o
 1. Lider–takipçi: lider düz giderken takipçinin ofset hatası < 1 m'ye iner (nokta model, uçuşsuz).
 2. Reynolds: üç kural ayrı ayrı (tek komşuyla) beklenen yönü verir.
 3. Formasyon + ORCA: hiçbir anda 3B mesafe < 10 m olmaz (A6.2 eşiği).
-4. Lider seçimi: en yüksek öncelikli İHA lider olur; lider düşürülünce 1 s zaman aşımından sonra bir sonraki lider seçilir; formasyon yeniden kurulur.
+4. Lider seçimi: en yüksek öncelikli İHA lider olur; lider düşürülünce 3 s zaman aşımından sonra (daha önce değil) bir sonraki lider seçilir; formasyon yeniden kurulur.
 5. Faz geçişleri: F1 → F2 → F3 → F4 sırası, uçuşsuz `fake_mission` ile.
 6. Gazebo: 2 İHA, kullanıcı başlatır.
 
-### Karşılaştırma: eşik tabanlı görev seçimi (A3 deneyleri için)
+### Karşılaştırma: eşik tabanlı görev seçimi (D1-E deneyi)
 
-- **Fikir (Bonabeau vd. 1996):** Her birey bir görev için "uyarı" değeri s ile kendi eşiği θ'yı karşılaştırır; görevi üstlenme olasılığı T(s) = s² / (s² + θ²). Merkezi karar ve açık artırma yok.
-- **Uyarlama önerisi:** s = görevin bekleme süresi ya da ödülü, θ = İHA'nın göreve uzaklığına bağlı. Uyarlamanın İHA literatüründeki karşılığı bulunacak → **doğrulanmalı**.
-- **Neden:** CBBA'yı (açık artırma) sürü zekasından gelen basit bir yöntemle karşılaştırmak, proje tanımındaki "sürü zekası" ifadesini deneyle bağlar. Ana karşılaştırma yine Grøntved vd. 2023'teki merkezi yöntemledir.
+Durum: **plan; kod yok.**
 
+#### Kaynaklar
+
+| Kısa ad | Künye | Ne alınıyor |
+|---|---|---|
+| Bonabeau vd. 1996 | A8 kaynak tablosundaki künye (DOI 10.1098/rspb.1996.0229) | Sabit eşikli tepki fonksiyonu |
+| Krieger vd. 2000 | Krieger, M. J. B., Billeter, J.-B., Keller, L. (2000). Ant-like task allocation and recruitment in cooperative robots. *Nature*, 406(6799), 992–995. DOI: 10.1038/35023164 (doi.org/Crossref kaydından doğrulandı, 8 Aralık 2026) | Eşik modelinin **gerçek robotlarda** uygulanması; robotlar arası eşik farklılığı |
+| Grøntved vd. 2023 | CLAUDE.md §12 | Ortamlar (AC300), hareket modeli, λ, kapasite — CBBA ile aynı koşullar |
+
+- Krieger vd. 2000 (yayın özeti ve ikincil kaynaklardan): karınca kolonilerinden esinlenen merkezi olmayan denetimle çalışan robot grupları, yiyecek toplamada tek robotlardan daha verimli; robotların birbirini çağırabildiği (recruitment) gruplar, yiyecek kümelendiğinde daha verimli. Ayrıntılar (robotun yuvadan çıkma kuralı "yuva enerjisi robotun kendi eşiğinin altına düşünce"; eşiklerin robotlar arasında farklı olması) hafızadan → **tam metinden doğrulanmalı**.
+- Bonabeau vd. 1996'daki tepki fonksiyonu `T_θ(s) = s² / (s² + θ²)` hafızadan yazıldı → **tam metinden (denklem numarasıyla) doğrulanmalı**.
+- Her iki kaynak da İHA şerit taraması için değil; uyarlama bizim. İHA görev atamasında eşik modelini kullanan bir çalışma bulunursa uyarlama ona göre gözden geçirilecek → **doğrulanmalı**.
+
+#### Şerit tarama görevlerine uyarlama
+
+Eşik modeli **çevrim içi** (uçarken karar veren) bir yöntemdir; CBBA gibi baştan plan yapmaz. Her İHA boşta kaldığında (kalkışta ya da bir şeridi bitirince) şunu yapar:
+
+1. **Uyarı (stimulus) s_j:** her açık şerit j için, şeridin açık kaldığı süreyle büyür: `s_j(t) = s_0 + δ · t_bekleme`. Uzun süre kimsenin almadığı şerit giderek "çağırır".
+2. **Eşik θ_ij:** İHA i'nin şerit j'nin yakın ucuna rampa modeliyle uçuş süresi (s), İHA'ya özgü bir katsayıyla çarpılır: `θ_ij = k_i · τ_ij`. `k_i` robotlar arası eşik farkı fikrinden gelir (Krieger vd. 2000); uzak şeridin eşiği yüksek olur, yani İHA yakın şeritleri tercih eder.
+3. **Tepki:** `P_ij = s_j² / (s_j² + θ_ij²)` (Bonabeau vd. 1996). İHA her karar adımında (Δt) açık şeritleri P_ij'ye göre rastgele dener; ilk "evet" çıkan şeridi alır. Hiçbiri çıkmazsa yerinde bekler ve bir sonraki adımda tekrar dener (uyarılar bu arada büyür).
+4. **Yön:** İHA şeride yakın uçtan girer (CBBA `corrected` modundaki giriş seçimiyle aynı fikir).
+5. **Kapasite:** Yalnızca "şeridi bitirdikten sonra toplam uçuş süresi ≤ L_t" olan şeritler aday olur (Grøntved vd. 2023, CBBA ile aynı kısıt).
+6. **Duyuru:** Şeridi alan İHA herkese tek bir "şerit j alındı" mesajı gönderir (tam bağlı ağ, ω yok); alan şerit diğer İHA'lar için kapanır. Krieger vd.'deki "çağırma" (recruitment) kullanılmaz: tarama şeritleri kümelenmiş bir kaynak değil, her şerit tek İHA'lık iş.
+7. **Çakışma:** Aynı karar adımında iki İHA aynı şeridi seçerse ikisi de duyurur; küçük kimlikli İHA şeridi tutar, diğeri vazgeçer ve yeniden seçer. Vazgeçene kadar geçen süre kayıp sayılır. (Mesaj gecikmesi D4'te eklenirse çakışma daha sık olur.)
+8. **Bitiş:** Açık şerit kalmayınca ya da hiçbir şerit kapasiteye sığmayınca İHA durur (D1'de depoya dönüş yok; CBBA ile aynı, K14).
+9. Sıfır uzunluklu şerit (h1 görev 9 gibi) nokta görev olarak işlenir.
+
+Rastgelelik olduğu için her ortam birden çok tohumla (seed) çalıştırılır; ortalama ve standart sapma raporlanır.
+
+#### Parametrelerin kaynağı
+
+| Parametre | Değer | Kaynak |
+|---|---|---|
+| Tepki fonksiyonu biçimi, üs n = 2 | `s²/(s²+θ²)` | Bonabeau vd. 1996 (**doğrulanmalı**: denklem/sayfa) |
+| Robotlar arası farklı eşik fikri | `k_i` | Krieger vd. 2000 (**doğrulanmalı**: tam metin) |
+| Ortamlar | AC300, 300 ortam | Grøntved vd. 2023 |
+| v_max, a_max, rampa modeli | 3 m/s, 1 m/s² | Grøntved vd. 2023 |
+| İHA sayısı, kapasite | 2 × 1200 s (+ K15: 1500 s) | Grøntved vd. 2023 §V-A |
+| Başlangıç noktası | Ortak depo | Grøntved vd. 2023 §V-A |
+| λ (puan hesabı için) | 0,95 | Grøntved vd. 2023 |
+| Başlangıç uyarısı s_0 | 1 | **bizim seçimimiz**: ölçek; θ ile oranı önemli |
+| Uyarı artış hızı δ | 0,1 1/s | **bizim seçimimiz**: 10 s bekleyen şeridin uyarısı iki katına çıksın |
+| Eşik katsayısı k_i | 0,8–1,2 arası düzgün dağılım, İHA başına bir kez | **bizim seçimimiz**: ±%20 bireysel fark |
+| Karar adımı Δt | 1 s | **bizim seçimimiz**: rampa modelinde 1 s'de en çok 3 m yol |
+| Tohum sayısı | ortam başına 10 | **bizim seçimimiz**: hesaplama süresi ile istatistik dengesi |
+| Çakışma kuralı | küçük kimlik kazanır | **bizim seçimimiz**: CBBA'nın eşitlik kuralıyla (E1) tutarlı |
+
+s_0, δ ve k_i için D1-E'den önce küçük bir duyarlılık taraması yapılır (ör. δ ∈ {0,05; 0,1; 0,2}) ve sonuç tezde raporlanır. En iyi değer seçilmez, tarama olduğu gibi verilir (eşik modeline haksız avantaj ya da dezavantaj sağlamamak için).
+
+#### D1-E: CBBA ile karşılaştırma
+
+- **Koşullar:** D1 ile aynı (AC300, 300 ortam, 2 İHA × 1200 s, ortak depo, rampa modeli). Python'da, uçuşsuz. CBBA her iki modda (`paper_compat`, `corrected`).
+- **Adil karşılaştırma:** CBBA planı da aynı rampa modeliyle zaman adımlı olarak "uçurulur", böylece iki yöntemin süreleri aynı saatle ölçülür.
+
+| Ölçüt | Tanım | CBBA'da nasıl sayılır | Eşik modelinde nasıl sayılır |
+|---|---|---|---|
+| **Tamamlanan görev** | Kapasite içinde bitirilen şerit sayısı ve tüm şeritlere oranı (%) | Atanan ve rotası L_t'ye sığan şeritler | Bitirilen şeritler |
+| **Toplam süre** | (a) en uzun İHA süresi (makespan, Grøntved Fig. 4'teki ölçüt); (b) tüm İHA'ların toplam uçuş süresi; ek olarak λ'lı puan (Grøntved'in amaç fonksiyonu) | Rota maliyetleri | Benzetimdeki gerçek süreler (bekleme dahil) |
+| **Çakışma** | (a) sonda birden fazla İHA'ya ait görünen şerit sayısı; (b) uçuş sırasında aynı şeride yönelen İHA çifti sayısı ve bunun kaybettirdiği süre | (a) uzlaşmadan sonra; beklenen 0. (b) plan uzlaşmadan sonra uçulduğu için 0 | (a) 0 olmalı (duyuru kuralı); (b) aynı adımda seçimler |
+| **Mesaj sayısı** | Gönderilen İHA→İHA mesajı (yönlü) toplamı | Her turda her ajan her komşusuna 1 mesaj × tur sayısı (`network.py`) | "Şerit alındı" duyurusu × alıcı sayısı |
+| **Tarama oranı** | Taranan şerit uzunluğu / toplam şerit uzunluğu (%) | Tamamlanan şeritlerin uzunluğu | Aynı |
+
+- İstatistik: ortam başına sonuçlar; ortalama, standart sapma, ortamların yüzde kaçında hangi yöntemin daha iyi olduğu. Anlamlılık testi (ör. eşleştirilmiş Wilcoxon) kullanılacaksa kaynakla seçilecek → **doğrulanmalı**.
+- Mesaj sayısı tek başına adil değil: CBBA mesajı bir vektör (y, z, zaman damgası), eşik modeli mesajı tek bir şerit numarası. Mesaj boyutu (bayt) ayrıca raporlanır.
+- **Beklenti (hipotez, sonuç değil):** CBBA daha kısa toplam süre ve yüksek tarama oranı; eşik modeli çok daha az mesaj ve plan gerektirmeyen esneklik. Sonuç deneyden sonra yazılır.

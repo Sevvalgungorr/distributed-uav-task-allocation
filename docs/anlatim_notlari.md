@@ -357,3 +357,9 @@ Yeni özellikler eklendikçe bu dosyanın sonuna yazılır.
 - **Sürü zekası bağlantısı:** hareket katmanında Reynolds + ORCA, görev katmanında CBBA, karşılaştırma için böceklerden gelen eşik modeli (Bonabeau vd. 1996).
 - Künyeler DOI kayıtlarından doğrulandı; makale içi ayrıntılar (denklem, sayfa) PDF okunarak teyit edilecek. Ofset, kazançlar gibi sayılar "bizim seçimimiz".
 
+### 5.14 A8 kararları onaylandı; eşik modeli planı (8 Aralık 2026, kod yok)
+- A8'deki sayılar onaylandı ve hepsi "bizim seçimimiz" olarak, kısa gerekçeleriyle yazıldı. Tek değişiklik: liderden 3 s sinyal gelmezse yeniden seçim (MAVLink heartbeat genelde saniyede 1; art arda 3 kayıp). MAVLink belgesi tipik örnek olarak 4–5 kayıp diyor; bu fark not edildi.
+- **Eşik tabanlı model** (Bonabeau vd. 1996; robotlarda Krieger vd. 2000): Boşta kalan İHA her açık şerit için "bu şerit ne kadar bekledi" (uyarı) ile "bu şerit bana ne kadar uzak" (eşik) değerlerini karşılaştırır; uyarı eşiğe göre büyükse şeridi alma olasılığı yükselir. Açık artırma, plan ve uzlaşma yok; alan İHA "şerit alındı" diye duyurur.
+- **D1-E deneyi:** CBBA ile bu model, D1 koşullarında beş ölçütle karşılaştırılacak: tamamlanan görev, toplam süre, çakışma, mesaj sayısı, tarama oranı.
+- Kaynaktan gelenler (fonksiyon biçimi, ortamlar, hız, kapasite) ile bizim seçtiklerimiz (uyarı artış hızı, eşik katsayısı, karar adımı, tohum sayısı) planda ayrı tabloda.
+
