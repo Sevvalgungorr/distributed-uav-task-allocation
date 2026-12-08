@@ -1,0 +1,296 @@
+"""Gerçek zamanlı çarpışma önleme: ORCA (Optimal Reciprocal Collision Avoidance), yatay düzlemde.
+
+Kaynak: J. van den Berg, S. J. Guy, M. Lin, D. Manocha, "Reciprocal n-Body Collision Avoidance",
+Robotics Research (ISRR 2009), Springer Tracts in Advanced Robotics, cilt 70, s. 3–19, 2011.
+  §4 (ORCA_A|B^τ yarı düzlemi: u ve n vektörleri), §5.2 (doğrusal programlama ile yeni hız).
+  Uygulama yapısı yazarların açık kaynak RVO2 kütüphanesindeki computeNewVelocity / linearProgram1-3
+  akışını izler; kod burada sıfırdan yazıldı (kopyalanmadı).
+Not: Kaynak bilgileri hafızadan yazıldı, makalenin PDF'i ~/makaleler'de yok -> PDF'ten doğrulanmalı.
+
+Neden ORCA:
+  - Dağıtık: her İHA yalnızca komşunun konum ve hızını bilerek kendi hızını seçer; merkezi karar
+    yok (projenin ana fikriyle uyumlu). Karşılıklı (reciprocal): iki İHA kaçınmanın yarısını üstlenir.
+  - Hız komutu üretir; fly_task.fly_to zaten hız komutu gönderdiği için uçuş döngüsüne ayrı bir
+    katman olarak takılabilir (fly_to'nun hızı "tercih edilen hız" olur).
+  - Tercih edilen hıza EN YAKIN güvenli hızı seçer: tehlike yokken hız hiç değişmez, İHA rotasına döner.
+
+3B uyarlama (bizim türetmemiz, yeni parametre değil): İHA'lar yarıçapı r olan küre kabul edilir.
+İrtifa farkı dz olan iki kürenin yatay düzlemde çakışabileceği bileşik yarıçap
+R_yatay = sqrt((2r)² − dz²); dz >= 2r ise komşu yok sayılır. Böylece irtifa ayrımı (A6.1) ek
+katman olarak kalır ve 3B mesafe kontrolüyle tutarlıdır.
+
+Simetri: Tam kafa kafaya gelişte ORCA iki İHA'yı aynı doğru üzerinde yavaşlatıp durdurabilir
+(simetrik kilitlenme). Bunu kırmak için tercih edilen hız çok az sağa döndürülür (SYMMETRY_BREAK_RAD,
+bizim seçimimiz; RVO2 örnekleri aynı amaçla küçük rastgele sapma kullanır). İki İHA da sağa
+saptığı için birbirlerinin solundan geçerler.
+
+Bu modül MAVSDK import etmez; uçuş katmanı (AvoidingOffboard) mavsdk nesnelerini dışarıdan alır.
+"""
+
+import math
+
+from swarm_core.params import (
+    AVOID_RADIUS_M,
+    AVOID_SYMMETRY_BREAK_RAD,
+    AVOID_TIME_HORIZON_S,
+    V_MAX_MS,
+)
+
+EPS = 1e-9
+
+
+# ---------- 2B vektör yardımcıları ----------
+def _sub(a, b):
+    return (a[0] - b[0], a[1] - b[1])
+
+
+def _add(a, b):
+    return (a[0] + b[0], a[1] + b[1])
+
+
+def _mul(a, k):
+    return (a[0] * k, a[1] * k)
+
+
+def _dot(a, b):
+    return a[0] * b[0] + a[1] * b[1]
+
+
+def _det(a, b):
+    return a[0] * b[1] - a[1] * b[0]
+
+
+def _norm(a):
+    return math.hypot(a[0], a[1])
+
+
+def rotate(v, angle):
+    c, s = math.cos(angle), math.sin(angle)
+    return (c * v[0] - s * v[1], s * v[0] + c * v[1])
+
+
+# ---------- ORCA yarı düzlemi [van den Berg vd. 2011, §4] ----------
+def orca_line(p_a, v_a, p_b, v_b, combined_radius, tau, dt, share=0.5):
+    """A için ORCA_A|B^τ yarı düzlemi: (nokta, yön). İzin verilen bölge yönün SOLU.
+
+    p, v: yatay konum ve hız (veri seti x, y). combined_radius: r_A + r_B (3B uyarlanmış).
+    share: A'nın üstlendiği düzeltme payı. 0,5 = karşılıklı (iki İHA da ORCA uyguluyor) [§4];
+           1,0 = komşu kaçınmıyor (ör. görevini bitirip Hold'da bekliyor) -> A düzeltmenin tamamını yapar
+           (makale §6'daki tepkisiz engel durumu; RVO2 statik engelleri de tam sorumlulukla işler).
+    """
+    rel_pos = _sub(p_b, p_a)
+    rel_vel = _sub(v_a, v_b)
+    dist_sq = _dot(rel_pos, rel_pos)
+    r = combined_radius
+    r_sq = r * r
+    if dist_sq > r_sq:                                   # henüz çakışma yok
+        w = _sub(rel_vel, _mul(rel_pos, 1.0 / tau))      # kesme dairesi merkezinden göreli hız
+        w_len_sq = _dot(w, w)
+        dot1 = _dot(w, rel_pos)
+        if dot1 < 0.0 and dot1 * dot1 > r_sq * w_len_sq:  # kesme dairesine izdüşüm
+            w_len = math.sqrt(w_len_sq)
+            unit_w = _mul(w, 1.0 / w_len)
+            direction = (unit_w[1], -unit_w[0])
+            u = _mul(unit_w, r / tau - w_len)
+        else:                                            # bacaklardan birine izdüşüm
+            leg = math.sqrt(dist_sq - r_sq)
+            if _det(rel_pos, w) > 0.0:                   # sol bacak
+                direction = ((rel_pos[0] * leg - rel_pos[1] * r) / dist_sq,
+                             (rel_pos[0] * r + rel_pos[1] * leg) / dist_sq)
+            else:                                        # sağ bacak
+                direction = (-(rel_pos[0] * leg + rel_pos[1] * r) / dist_sq,
+                             -(-rel_pos[0] * r + rel_pos[1] * leg) / dist_sq)
+            u = _sub(_mul(direction, _dot(rel_vel, direction)), rel_vel)
+    else:                                                # zaten çakışıyor: bir adımda ayrıl
+        inv_dt = 1.0 / dt
+        w = _sub(rel_vel, _mul(rel_pos, inv_dt))
+        w_len = max(_norm(w), EPS)
+        unit_w = _mul(w, 1.0 / w_len)
+        direction = (unit_w[1], -unit_w[0])
+        u = _mul(unit_w, r * inv_dt - w_len)
+    return (_add(v_a, _mul(u, share)), direction)        # karşılıklılık: düzeltmenin yarısı (share)
+
+
+# ---------- doğrusal programlama [§5.2] ----------
+def _lp1(lines, i, radius, opt, direction_opt):
+    point, d = lines[i]
+    dot = _dot(point, d)
+    disc = dot * dot + radius * radius - _dot(point, point)
+    if disc < 0.0:
+        return None                                      # hız dairesi bu doğruyu kesmiyor
+    sq = math.sqrt(disc)
+    t_left, t_right = -dot - sq, -dot + sq
+    for j in range(i):
+        pj, dj = lines[j]
+        denom = _det(d, dj)
+        numer = _det(dj, _sub(point, pj))
+        if abs(denom) <= EPS:
+            if numer < 0.0:
+                return None
+            continue
+        t = numer / denom
+        if denom >= 0.0:
+            t_right = min(t_right, t)
+        else:
+            t_left = max(t_left, t)
+        if t_left > t_right:
+            return None
+    if direction_opt:
+        t = t_right if _dot(opt, d) > 0.0 else t_left
+    else:
+        t = max(t_left, min(t_right, _dot(d, _sub(opt, point))))
+    return _add(point, _mul(d, t))
+
+
+def _lp2(lines, radius, opt, direction_opt=False):
+    """Döner: (başarısız doğru indeksi ya da len(lines), sonuç hızı)."""
+    if direction_opt:
+        result = _mul(opt, radius)
+    elif _dot(opt, opt) > radius * radius:
+        result = _mul(opt, radius / _norm(opt))
+    else:
+        result = opt
+    for i, (point, d) in enumerate(lines):
+        if _det(d, _sub(point, result)) > 0.0:           # sonuç i. kısıtı ihlal ediyor
+            new = _lp1(lines, i, radius, opt, direction_opt)
+            if new is None:
+                return i, result
+            result = new
+    return len(lines), result
+
+
+def _lp3(lines, begin, radius, result):
+    """Uygun hız yoksa kısıt ihlalini en aza indiren hız [§5.2, son paragraf]."""
+    distance = 0.0
+    for i in range(begin, len(lines)):
+        point, d = lines[i]
+        if _det(d, _sub(point, result)) > distance:
+            proj = []
+            for j in range(i):
+                pj, dj = lines[j]
+                det = _det(d, dj)
+                if abs(det) <= EPS:
+                    if _dot(d, dj) > 0.0:
+                        continue
+                    p = _mul(_add(point, pj), 0.5)
+                else:
+                    p = _add(point, _mul(d, _det(dj, _sub(point, pj)) / det))
+                nd = _sub(dj, d)
+                nn = _norm(nd)
+                proj.append((p, _mul(nd, 1.0 / nn) if nn > EPS else d))
+            prev = result
+            fail, result = _lp2(proj, radius, (-d[1], d[0]), direction_opt=True)
+            if fail < len(proj):
+                result = prev
+            distance = _det(d, _sub(point, result))
+    return result
+
+
+def new_velocity(lines, v_pref, v_max):
+    """Tüm ORCA kısıtlarını sağlayan, v_pref'e en yakın ve |v| <= v_max olan hız."""
+    fail, result = _lp2(lines, v_max, v_pref)
+    if fail < len(lines):
+        result = _lp3(lines, fail, v_max, result)
+    return result
+
+
+# ---------- tek İHA için karar ----------
+def horizontal_radius(combined_radius, dz):
+    """3B kürelerin yatay bileşik yarıçapı; irtifa farkı yeterliyse None (komşu yok sayılır)."""
+    if abs(dz) >= combined_radius:
+        return None
+    return math.sqrt(combined_radius ** 2 - dz ** 2)
+
+
+def avoid(p, v, alt, neighbours, v_pref, dt, radius=AVOID_RADIUS_M, tau=AVOID_TIME_HORIZON_S,
+          v_max=V_MAX_MS, symmetry=AVOID_SYMMETRY_BREAK_RAD):
+    """Döner: (yeni yatay hız, kaçınma etkin mi).
+
+    p, v, alt: kendi yatay konum, yatay hız, irtifa.
+    neighbours: [(p, v, alt), ...] ya da [(p, v, alt, kaçınıyor_mu), ...] (varsayılan: kaçınıyor).
+    v_pref: uçuş döngüsünün istediği yatay hız (fly_to). Tehlike yoksa aynen döner.
+    """
+    lines = []
+    for nb in neighbours:
+        pb, vb, altb = nb[:3]
+        cooperative = nb[3] if len(nb) > 3 else True
+        r_h = horizontal_radius(2.0 * radius, altb - alt)
+        if r_h is None:
+            continue
+        lines.append(orca_line(p, v, pb, vb, r_h, tau, dt, 0.5 if cooperative else 1.0))
+    if not lines:
+        return v_pref, False
+    if all(_det(d, _sub(pt, v_pref)) <= 0.0 for pt, d in lines) and _norm(v_pref) <= v_max + EPS:
+        return v_pref, False                             # tercih edilen hız zaten güvenli
+    pref = rotate(v_pref, -symmetry)                     # simetriyi kır: hafif sağa
+    return new_velocity(lines, pref, v_max), True
+
+
+# ---------- uçuş katmanı ----------
+class Board:
+    """İHA'ların son bilinen durumu (veri seti x, y; yatay hız; irtifa). MAVLink telemetrisinden doldurulur.
+
+    Not: Tek bir yer istasyonu betiği iki İHA'nın telemetrisini okuyup paylaştırır (İHA'lar arası
+    doğrudan haberleşmenin yerine geçer). Karar dağıtıktır: her İHA kendi hızını kendisi hesaplar.
+    """
+
+    def __init__(self):
+        self.state = {}
+        self.cooperative = {}
+
+    def update(self, uav, p, v, alt):
+        self.state[uav] = (p, v, alt)
+
+    def set_cooperative(self, uav, flag):
+        """İHA görev uçuşundayken (ORCA uyguluyorken) True; Hold'da beklerken False."""
+        self.cooperative[uav] = flag
+
+    def others(self, uav):
+        return [(*s, self.cooperative.get(k, False)) for k, s in self.state.items() if k != uav]
+
+
+def ned_to_state(pv, frame):
+    """MAVSDK PositionVelocityNed -> (veri seti konumu, veri seti hızı (x=doğu, y=kuzey), irtifa)."""
+    p, v = pv.position, pv.velocity
+    return frame.to_dataset(p.north_m, p.east_m), (v.east_m_s, v.north_m_s), -p.down_m
+
+
+class AvoidingOffboard:
+    """Offboard nesnesinin önüne takılan ORCA katmanı. fly_to'nun gönderdiği yatay hızı ayarlar.
+
+    set_velocity_ned: tercih edilen hız -> ORCA -> PX4. set_position_ned (hedefe son 0,5 m) ve diğer
+    çağrılar değişmeden geçer (sınırlılık: konum tutma sırasında kaçınma yok).
+    """
+
+    def __init__(self, offboard, telemetry, frame, uav, board, dt, velocity_cls, tag="", enabled=True):
+        self._offboard, self._telemetry, self._frame = offboard, telemetry, frame
+        self._uav, self._board, self._dt = uav, board, dt
+        self._velocity_cls, self._tag, self.enabled = velocity_cls, tag, enabled
+        self.active = False
+        self.activations = 0
+
+    def __getattr__(self, name):                         # start, stop, set_position_ned, ...
+        return getattr(self._offboard, name)
+
+    async def set_velocity_ned(self, sp):
+        if not self.enabled:
+            return await self._offboard.set_velocity_ned(sp)
+        p, v, alt = ned_to_state(await self._telemetry.position_velocity_ned(), self._frame)
+        self._board.update(self._uav, p, v, alt)
+        pref = (sp.east_m_s, sp.north_m_s)
+        (vx, vy), active = avoid(p, v, alt, self._board.others(self._uav), pref, self._dt)
+        if active != self.active:
+            self.active = active
+            if active:
+                self.activations += 1
+            print(f"  {self._tag}Carpisma onleme {'BASLADI' if active else 'bitti; rotaya donuluyor'}")
+        return await self._offboard.set_velocity_ned(
+            self._velocity_cls(vy, vx, sp.down_m_s, sp.yaw_deg))
+
+
+async def track(uav, telemetry, frame, board, period_s, stop):
+    """Bir İHA'nın telemetrisini sürekli okuyup Board'a yazar (konum tutarken de güncel kalsın)."""
+    import asyncio
+    while not stop.is_set():
+        board.update(uav, *ned_to_state(await telemetry.position_velocity_ned(), frame))
+        await asyncio.sleep(period_s)

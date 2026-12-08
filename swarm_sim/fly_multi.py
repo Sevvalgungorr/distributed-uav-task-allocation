@@ -9,8 +9,10 @@ Kullanım (iki PX4 de "Ready for takeoff" dedikten sonra):
     python -m swarm_sim.fly_multi ~/suruiha/scenarios/AC10_0000.json --uav1 1 2 3 4 --uav2 25 44 43 41
     python -m swarm_sim.fly_multi ~/suruiha/scenarios/AC10_0000.json --cbba corrected --tasks 1 2 3 4 25 44 43 41
 
-Uçuştan önce iki rota arasındaki 3B mesafe kontrol edilir (swarm_sim/separation.py); güvensizse
-uçuş başlamaz (yalnızca --allow-close ile; o zaman bile uyarı yazılır).
+Çarpışma önleme (A6.2): görev uçuşu sırasında her İHA'nın hız komutu ORCA katmanından geçer
+(swarm_sim/avoidance.py, van den Berg vd. 2011). İHA'lar birbirinin konum ve hızını MAVLink
+telemetrisinden okur; yaklaşınca hız ayarlanır, tehlike geçince rotaya dönülür. --no-avoid kapatır.
+Uçuştan önceki 3B mesafe kontrolü (swarm_sim/separation.py) uçuşu ENGELLEMEZ, yalnızca uyarır.
 
 İrtifa: İHA-1 PX4 kalkış irtifasında, İHA-2 bunun --alt-step metre üstünde uçar (varsayılan
 params.SIM_ALT_STEP_M; bizim seçimimiz, simülasyon güvenlik ayarı). Kalkıştan sonra "4b. Irtifa ayari"
@@ -41,8 +43,8 @@ from mavsdk.asyncio.plugins.offboard import OffboardAsync, OffboardError, Positi
 from swarm_core.dataset import load_boundary, load_obstacles, load_tasks
 from swarm_core.environment import Environment
 from swarm_core.params import CAPACITY_D1_S, SIM_ALT_STEP_M
-from swarm_sim import cbba_assign
-from swarm_sim.fly_task import LocalFrame, fly_mission
+from swarm_sim import avoidance, cbba_assign
+from swarm_sim.fly_task import SETPOINT_RATE_HZ, LocalFrame, fly_mission
 from swarm_sim.mission_events import MissionEventSender
 from swarm_sim.multi_takeoff_land import UavLink, arm, connect, land, prepare, run_phase, takeoff
 from swarm_sim.takeoff_land import StepFailed, run_step, safe_stop
@@ -56,6 +58,7 @@ START_CHECK_M = 1.0        # GPS'ten ölçülen başlangıç, beklenenden bu kad
 # Güney (83, 82, 81, 80) seçilmedi: İHA-1'in çaprazını kesiyor, mesafe ~1 m'ye iniyor.
 # Gerekçe ve hesap: docs/cbba_plan.md A0.4.2; tests/test_fly_multi.py bunu doğrular.
 DEFAULT_ASSIGNMENT = {1: [1, 2, 3, 4], 2: [25, 44, 43, 41]}
+TRACK_PERIOD_S = 0.1       # Board'u güncelleme aralığı (test ayarı; uçuş döngüsü 10 Hz ile aynı)
 ALT_TOLERANCE_M = 0.3      # İrtifa ayarında hedef irtifaya varmış sayılma farkı (test ayarı)
 ALT_STOP_SPEED_M_S = 0.2   # İrtifa ayarında dikey hız bunun altına inince durmuş sayılır (test ayarı)
 
@@ -99,6 +102,7 @@ async def start_and_climb(uav, plan):
     tag = uav.prefix
     offboard = OffboardAsync(uav.drone)
     origin = plan["ground"]                       # arm öncesi yerdeki konum (fly_task ile aynı)
+    plan["frame"] = LocalFrame(origin.north_m, origin.east_m, *plan["start"])
     # fly_task ile aynı: PX4 kalkış irtifası; İHA-2 için + alt_offset (simülasyon güvenlik ayarı)
     plan["down_m"] = origin.down_m - uav.takeoff_alt - plan["alt_offset"]
     plan["offboard"] = offboard
@@ -111,14 +115,23 @@ async def start_and_climb(uav, plan):
 async def mission(uav, plan, env, events):
     """Bir İHA'nın görevleri: fly_mission -> offboard durdur (PX4 Hold'da bekler). Offboard 4b'de başladı."""
     tag = uav.prefix
-    offboard = plan["offboard"]
-    origin = plan["ground"]
-    frame = LocalFrame(origin.north_m, origin.east_m, *plan["start"])
+    frame = plan["frame"]
+    board = plan["board"]
+    # Çarpışma önleme katmanı (A6.2): fly_to'nun hız komutları ORCA'dan geçer; diğer çağrılar aynen.
+    offboard = avoidance.AvoidingOffboard(plan["offboard"], uav.telemetry, frame, uav.expected_system_id,
+                                          board, 1.0 / SETPOINT_RATE_HZ, VelocityNedYaw, tag,
+                                          enabled=plan["avoid"])
+    board.set_cooperative(uav.expected_system_id, plan["avoid"])
     yaw_deg = plan["yaw_deg"]
     down_m = plan["down_m"]
-    await fly_mission(offboard, uav.telemetry, frame, env, plan["start"], plan["tasks"],
+    try:
+        await fly_mission(offboard, uav.telemetry, frame, env, plan["start"], plan["tasks"],
                       down_m, yaw_deg, events, uav.expected_system_id, tag, step_no="5")
-    await run_step("Offboard durdur (Hold'da bekle)", offboard.stop(), tag)
+    finally:
+        board.set_cooperative(uav.expected_system_id, False)   # artık kaçınmıyor: diğeri tam sorumlu
+    if offboard.activations:
+        print(f"  {tag}Carpisma onleme bu ucusta {offboard.activations} kez devreye girdi.")
+    await run_step("Offboard durdur (Hold'da bekle)", plan["offboard"].stop(), tag)
     print(f"  {tag}Butun gorevler tamamlandi; digeri bitene kadar havada bekliyor.")
 
 
@@ -135,8 +148,8 @@ def parse_args(argv=None):
     p.add_argument("--alt-step", type=float, default=SIM_ALT_STEP_M,
                    help="IHA-2'nin IHA-1'e gore ek irtifasi, m (varsayilan params.SIM_ALT_STEP_M; "
                         "simulasyon guvenlik ayari)")
-    p.add_argument("--allow-close", action="store_true",
-                   help="Mesafe kontrolu basarisiz olsa da uc (yalnizca simulasyon; uyari yazilir)")
+    p.add_argument("--no-avoid", action="store_true",
+                   help="ORCA carpisma onlemeyi kapat (yalnizca karsilastirma icin; varsayilan ACIK)")
     a = p.parse_args(argv)
     if a.alt_step < 0:
         p.error("--alt-step negatif olamaz")
@@ -160,7 +173,7 @@ def cbba_task_lists(scenario_path, task_ids, mode, capacity_s):
     return [al.assignment[1], al.assignment[2]], [al.reversed[1], al.reversed[2]]
 
 
-async def main(scenario_path, task_lists, source="manual", reversed_lists=None, allow_close=False,
+async def main(scenario_path, task_lists, source="manual", reversed_lists=None, avoid=True,
                alt_step_m=SIM_ALT_STEP_M):
     all_tasks = {t.task_id: t for t in load_tasks(scenario_path)}
     for i, ids in enumerate(task_lists, start=1):
@@ -181,17 +194,17 @@ async def main(scenario_path, task_lists, source="manual", reversed_lists=None, 
     report = cbba_assign.safety_report(scenario_path, assignment, {1: starts[0], 2: starts[1]}, rev_flags,
                                        dz=offsets[1] - offsets[0])
     print("Mesafe kontrolu: " + cbba_assign.describe(report))
-    if not report["ok"]:
-        if not allow_close:
-            print("HATA: rotalar guvenli degil (carpismadan kacinma yok); ucus baslatilmadi. "
-                  "Yalnizca simulasyonda bilerek ucmak icin --allow-close.")
-            return
-        print("UYARI: --allow-close verildi; guvensiz rotalarla uculuyor (yalnizca simulasyon).")
+    if not report["ok"]:                     # A6.2: artık engellemez, yalnızca uyarır
+        print("UYARI: planlanan rotalar mesafe esiginin altina iniyor; "
+              + ("ucusta ORCA carpisma onleme devrede olacak." if avoid
+                 else "--no-avoid verildi: carpisma onleme KAPALI!"))
+    print(f"Carpisma onleme (ORCA): {'ACIK' if avoid else 'KAPALI'}")
 
     env = Environment(load_boundary(scenario_path), load_obstacles(scenario_path))
     geo = GeoFrame(*read_world_origin(WORLDS_DIR / f"{world_name_for(scenario_path)}.sdf"))
     uavs = [UavLink("IHA1", 0), UavLink("IHA2", 1)]
-    plans = {u.name: {"start": s, "alt_offset": off,
+    board = avoidance.Board()
+    plans = {u.name: {"start": s, "alt_offset": off, "board": board, "avoid": avoid,
                       "tasks": [cbba_assign.oriented(all_tasks[t], r) for t, r in zip(ids, revs)]}
              for u, s, off, ids, revs in zip(uavs, starts, offsets, task_lists, reversed_lists)}
     print(f"Senaryo: {scenario_path}, {len(all_tasks)} gorev")
@@ -229,8 +242,16 @@ async def main(scenario_path, task_lists, source="manual", reversed_lists=None, 
                 events.send_event(u.expected_system_id, "takeoff")
             await run_phase("4b. Irtifa ayari (IHA-2 +%.1f m)" % offsets[1], uavs,
                             lambda u: start_and_climb(u, plans[u.name]))
-            await run_phase("5. Gorevler (iki IHA ayni anda)", uavs,
-                            lambda u: mission(u, plans[u.name], env, events))
+            stop_tracking = asyncio.Event()
+            trackers = [asyncio.create_task(avoidance.track(u.expected_system_id, u.telemetry,
+                                                            plans[u.name]["frame"], board, TRACK_PERIOD_S,
+                                                            stop_tracking)) for u in uavs]
+            try:
+                await run_phase("5. Gorevler (iki IHA ayni anda)", uavs,
+                                lambda u: mission(u, plans[u.name], env, events))
+            finally:
+                stop_tracking.set()
+                await asyncio.gather(*trackers, return_exceptions=True)
             await run_phase("6. Inis ve disarm", uavs, land)
             for u in uavs:
                 events.send_event(u.expected_system_id, "landed")
@@ -246,7 +267,7 @@ if __name__ == "__main__":
     args = parse_args()
     if args.cbba:
         lists, revs = cbba_task_lists(args.scenario, args.tasks, args.cbba, args.capacity)
-        asyncio.run(main(args.scenario, lists, "cbba", revs, args.allow_close, args.alt_step))
+        asyncio.run(main(args.scenario, lists, "cbba", revs, not args.no_avoid, args.alt_step))
     else:
-        asyncio.run(main(args.scenario, [args.uav1, args.uav2], allow_close=args.allow_close,
+        asyncio.run(main(args.scenario, [args.uav1, args.uav2], avoid=not args.no_avoid,
                          alt_step_m=args.alt_step))

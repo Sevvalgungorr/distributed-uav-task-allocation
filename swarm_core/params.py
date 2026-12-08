@@ -41,3 +41,9 @@ CAPACITY_D6_S = 600.0
 # önce 3 boyutlu mesafeyi kontrol etmek için kullanılır. CBBA atamasını ETKİLEMEZ.
 SIM_ALT_STEP_M = 5.0          # İHA-2'nin İHA-1'e (PX4 kalkış irtifası) göre ek irtifası (m)
 SIM_MIN_SEPARATION_M = 10.0   # kalkıştan GRACE_S sonra iki İHA arasındaki en kısa 3B mesafe (m)
+# Gerçek zamanlı çarpışma önleme: ORCA [van den Berg vd. 2011]. Makale bu değerleri problem
+# bağımlı serbest parametre olarak bırakır; aşağıdakiler BİZİM SEÇİMİMİZ (simülasyon güvenlik ayarı).
+AVOID_RADIUS_M = 5.5             # İHA başına güvenlik yarıçapı r; bileşik 2r = 11 m = SIM_MIN_SEPARATION_M + 1 m pay
+                                 #   (pay: PX4 hız takip hatası ve telemetri gecikmesi; A6.1 3,18 m/s gözlemi)
+AVOID_TIME_HORIZON_S = 10.0      # τ: bu süre içinde çarpışacak hızlar yasak
+AVOID_SYMMETRY_BREAK_RAD = 0.05  # kafa kafaya simetriyi kırmak için tercih edilen hızın sağa dönüşü (~2,9°)

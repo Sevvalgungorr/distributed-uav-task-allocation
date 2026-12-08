@@ -328,3 +328,11 @@ Yeni özellikler eklendikçe bu dosyanın sonuna yazılır.
 - **Sonuç:** CBBA'nın 8 görevlik atamasında İHA'lar 5. saniyeden sonra yatayda 8,11 m'ye kadar yaklaşıyor. 5 m yükseklik farkıyla 3 boyutlu mesafe √(8,11² + 5²) = 9,53 m oluyor ve eşiğin altında kalıyor. 6 m farkla 10,09 m oluyor ve eşiği geçiyor.
 - **Sınırlılık:** Görselde tarama genişliği veri setindeki gibi 3 m kalıyor. Gerçek bir kamera daha yüksekten daha geniş bir alan görür; yani farklı irtifada uçan iki İHA'nın gerçek tarama genişliği aynı olmaz.
 - **Hocaya nasıl anlatırım:** "Algoritma çarpışmayı hesaba katmadığı için simülasyonda İHA'ları farklı irtifalara ayırdım ve uçuştan önce 3 boyutlu mesafeyi otomatik kontrol ediyorum. Bu bir güvenlik ayarı, deneyin parçası değil."
+
+### 5.11 Gerçek zamanlı çarpışma önleme: ORCA (8 Aralık 2026)
+- **Neden:** Proje tanımında İHA'lar arası çarpışma önlemenin gerçek zamanlı hesaplanması isteniyor. Şimdiye kadar yalnızca uçuştan önce kontrol yapıyorduk.
+- **Yöntem:** ORCA (van den Berg vd., 2011). Her İHA, komşusunun konumuna ve hızına bakarak "önümüzdeki 10 saniyede çarpışmaya yol açacak hızları" hesaplıyor. Gitmek istediği hıza en yakın güvenli hızı seçiyor. İki İHA da aynı kuralı uyguladığı için kaçınmayı yarı yarıya paylaşıyorlar. Tehlike yokken hız değişmiyor, tehlike geçince İHA rotasına dönüyor.
+- **Nasıl eklendi:** Uçuş kodu yeniden yazılmadı. Hız komutları PX4'e gitmeden önce yeni bir katmandan geçiyor. İHA'ların konumları MAVLink telemetrisinden 10 kez/saniye okunuyor. İrtifa farkı ek güvenlik katmanı olarak kaldı. Uçuş öncesi kontrol artık uçuşu engellemiyor, yalnızca uyarıyor.
+- **Ayarlar (bizim seçimimiz):** güvenlik yarıçapı İHA başına 5,5 m; iki İHA birlikte 11 m, yani 10 m'lik eşiğe 1 m pay. Kaçınmaya başlama ufku 10 s.
+- **Test:** Aynı irtifada kafa kafaya gelen iki İHA, kaçınma olmadan birbirinin içinden geçiyor (en kısa mesafe 1 m'nin altında). ORCA ile en kısa mesafe 11 m ve ikisi de hedefine ulaşıyor. Telemetri 0,5 s geç gelse de eşik korunuyor.
+- **Hocaya nasıl anlatırım:** "Görev paylaşımı ve çarpışma önleme ayrı katmanlar. CBBA hangi İHA'nın hangi görevi alacağına karar veriyor, ORCA ise uçuş sırasında İHA'ların birbirine çarpmamasını sağlıyor. İkisi de merkezi bir birim olmadan, her İHA'da ayrı hesaplanıyor."

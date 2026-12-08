@@ -1064,3 +1064,57 @@ Raporda iki karşılaştırma ayrı tablolarda verilir ve bu bölümdeki gözlem
 - **Sınırlılıklar:**
   1. Yatay kesişme noktasında (İHA-2'nin kalkış noktası (0,3)) iki rota arasındaki 3B mesafe yalnızca dz'dir. Gerçek uçuşta zamanlama modelden saparsa en zayıf nokta burasıdır.
   2. **Tarama genişliği:** Görselde ve hesapta şerit genişliği 3 m kalır (veri seti: "sweep-width of 3 meters", CoverageTasks README; `viz_config.FOOTPRINT_DIAMETER_M`). Gerçek bir kamerada yerdeki görüş genişliği irtifayla orantılı büyür (sabit görüş açısında genişlik = 2·h·tan(FOV/2)). Bu nedenle farklı irtifada uçan iki İHA'nın gerçek tarama genişliği aynı olmaz; veri setindeki 3 m'lik şerit aralığı yalnızca tek bir irtifa için doğrudur. Bu projede tarama genişliği değiştirilmedi; tezde sınırlılık olarak yazılacak.
+
+## Proje tanımı karşılaştırması (8 Aralık 2026)
+
+Kaynak: proje tanımı (13 numaralı proje). Tam metin depoda yok; aşağıdaki maddeler kullanıcının alıntıladığı ifadelerden ve CLAUDE.md §1'deki hedeflerden alındı. Tam metin eklenince bu tablo yeniden kontrol edilmeli.
+
+| Tanımdaki madde | Şu anki durum | Hangi adımda |
+|---|---|---|
+| Dağıtık görev paylaşımı (merkezi birim olmadan) | ✅ CBBA (A1.1–A1.5), iki mod, AC10'da 107 görev çakışmasız | Tamamlandı; deneyler A3 (D1–D3) |
+| Görsel simülasyon (İHA'lar gerçekten hareket ediyor) | ✅ Gazebo + PX4 SITL, 2 İHA, canlı rota ve şerit çizimi; CBBA ataması uçuşa bağlandı (A6.1) | A6.1 bitti; 5 İHA D6'da |
+| **Çarpışma önleme, gerçek zamanlı** | ✅ **A6.2: ORCA katmanı** (aşağıda), irtifa ayrımı ek katman; uçuşsuz testli, Gazebo'da henüz uçulmadı | A6.2 (bu adım); Gazebo doğrulaması kullanıcıda |
+| Formasyon koruma manevraları | ❌ Yok | Öneri aşağıda (A8) |
+| Sürü lideri seçimi | ❌ Yok (CLAUDE.md §1: tasarım tamamlanmadı) | Öneri aşağıda (A5 ile birlikte) |
+| Enerji durumunu gözeterek dinamik güncelleme | 🟡 Kısmen: kapasite L_t = azami uçuş süresi (enerji bütçesi) atamada kullanılıyor; uçuş sırasında batarya izlenmiyor, yeniden atama yok | A5 (İHA arızası / batarya ile görev devri, K16) |
+| İletişim kesintisi | 🟡 Altyapı hazır: `network.py` haberleşme grafı alıyor; K19 davranışları ayrıldı; kesinti senaryosu yok | A5 |
+| İHA devre dışı kalınca yeniden paylaşım | ❌ Yok (K16 senaryosu onaylı) | A5 |
+| ROS | ❌ Yok: MAVSDK + gz Python kullanılıyor | Öneri aşağıda (A9) |
+| Gazebo | ✅ Gazebo Harmonic | Tamamlandı |
+
+**Yol önerileri (kodlanmadı):**
+- **Formasyon koruma (A8):** Görev atamasıyla çatışmaması için yalnızca geçiş ayaklarında (tarama şeridinde değil) uygulanan, lider–takipçi ya da sanal yapı (virtual structure) tabanlı bir ofset kontrolü. Mevcut ORCA katmanı aynı yere (hız komutu) takıldığı için formasyon hızı "tercih edilen hız" olarak ORCA'ya verilebilir; çarpışma önleme her zaman son katman kalır. Kaynak taraması yapılacak (ör. lider–takipçi ve sanal yapı yöntemleri üzerine derlemeler); yöntem seçilmeden kod yazılmaz.
+- **Lider seçimi (A5 ile):** CBBA'nın kendisi lidersiz. Lider yalnızca koordinasyon görevleri için (ör. formasyon referansı, yeniden atama turunu başlatma) gerekli. Öneri: Bully ya da en küçük kimlik/en yüksek batarya ölçütlü basit bir seçim; iletişim kesintisi ve İHA arızası senaryolarıyla birlikte test edilir. Seçim ölçütü kaynakla gerekçelendirilecek.
+- **ROS (A9):** PX4'ün ROS 2 köprüsü (uXRCE-DDS) ile `swarm_core` değişmeden bir ROS 2 düğümüne sarılabilir: CBBA mesajları (y, z, zaman damgası) bir konu (topic) üzerinden, her İHA ayrı düğüm. Böylece "yer istasyonu betiği telemetriyi paylaştırır" sınırlılığı da kalkar (her İHA kendi düğümünde). Kurulum mevcut PX4/Gazebo'yu bozmadan ayrı bir çalışma alanında denenmeli.
+
+## A6.2 — Gerçek zamanlı çarpışma önleme: ORCA (8 Aralık 2026)
+
+- **Yöntem:** ORCA (Optimal Reciprocal Collision Avoidance) — J. van den Berg, S. J. Guy, M. Lin, D. Manocha, "Reciprocal n-Body Collision Avoidance", Robotics Research (ISRR 2009), Springer STAR 70, s. 3–19, 2011. ⚠️ Künye hafızadan; makalenin PDF'i `~/makaleler`'de yok, PDF'ten doğrulanmalı.
+- **Neden ORCA:**
+  1. Dağıtık ve karşılıklı: her İHA yalnızca komşunun konum/hızıyla kendi hızını seçer; kaçınmanın yarısını üstlenir (projenin merkezsiz fikriyle uyumlu).
+  2. Hız komutu üretir: `fly_to` zaten hız komutu gönderiyor, kod yeniden yazılmadan araya katman olarak takılıyor.
+  3. Tercih edilen hıza en yakın güvenli hızı seçer: tehlike yokken komut değişmez, tehlike geçince İHA kendiliğinden rotasına döner.
+  4. Yerleşik ve yaygın (açık kaynak RVO2 kütüphanesi); velocity obstacle (VO) ailesinin, salınım sorununu gideren karşılıklı sürümü.
+- **Uygulama:** `swarm_sim/avoidance.py` (sıfırdan yazıldı; yapı RVO2'deki computeNewVelocity / linearProgram1-3 akışını izler).
+  - `AvoidingOffboard`: `fly_mission`'a verilen offboard nesnesinin önüne takılır. `set_velocity_ned` → ORCA → PX4; `set_position_ned` (hedefe son 0,5 m) ve `start/stop` aynen geçer.
+  - `Board` + `track()`: her İHA'nın konumu/hızı MAVLink telemetrisinden (`position_velocity_ned`) 10 Hz okunur, veri seti koordinatına çevrilir, diğer İHA'ya verilir.
+  - Görevi biten (Hold'daki) İHA "kaçınmıyor" işaretlenir; diğeri düzeltmenin tamamını üstlenir (share = 1).
+  - 3B: İHA'lar küre; irtifa farkı dz iken yatay bileşik yarıçap sqrt((2r)² − dz²) (geometrik türetme, yeni parametre değil). İrtifa ayrımı (A6.1) ek katman olarak kalır.
+  - `fly_multi`: varsayılan AÇIK; `--no-avoid` yalnızca karşılaştırma için. Uçuş öncesi 3B mesafe kontrolü artık **uyarı** verir, uçuşu engellemez (`--allow-close` kaldırıldı).
+- **Parametreler (`params.py`):** Makale bunları problem bağımlı serbest parametre olarak bırakır; hepsi **bizim seçimimiz (simülasyon güvenlik ayarı)**.
+
+  | Parametre | Değer | Gerekçe |
+  |---|---|---|
+  | `AVOID_RADIUS_M` (r) | 5,5 m | Bileşik 2r = 11 m = eşik 10 m + 1 m pay (PX4 takip hatası, telemetri gecikmesi; hız sınırının %6 aşıldığı ölçülmüştü, CLAUDE.md §13) |
+  | `AVOID_TIME_HORIZON_S` (τ) | 10 s | a_max = 1 m/s² ile kaçınmaya erken başlamak için; benzetimde 5–15 s aynı sonucu verdi |
+  | `AVOID_SYMMETRY_BREAK_RAD` | 0,05 rad | Tam kafa kafaya simetrik kilitlenmeyi kırmak için tercih edilen hızın hafif sağa dönüşü |
+  | `SIM_MIN_SEPARATION_M` | 10 m | Değişmedi (A6.1) |
+
+- **Uçuşsuz testler (`tests/test_avoidance.py`, nokta İHA, 10 Hz, ivme ≤ 1 m/s²):**
+  - Aynı irtifa, kafa kafaya 60 m: kaçınmasız en kısa mesafe < 1 m; ORCA ile **11,0 m ≥ 10 m**, ikisi de hedefe ulaşıyor.
+  - Dik kesişme: 11,0 m. Telemetri 0,2 / 0,5 s gecikmeli: ≥ 11,0 m. Hold'da bekleyen İHA: ≥ 10 m. dz = 5 m: ≥ 10 m.
+- **Sınırlılıklar:**
+  1. Telemetri tek yer istasyonu betiğinde paylaştırılıyor (İHA'lar arası doğrudan haberleşme yok); karar yine her İHA için ayrı hesaplanıyor.
+  2. Hedefe son 0,5 m'de (konum tutma) ve iniş/kalkışta kaçınma yok.
+  3. Kaçınma sırasında İHA tarama şeridinden sapar; o kısım şerit boyunca taranmamış olur (kapsama ölçümünde dikkate alınmalı).
+  4. Benzetim nokta modeli; PX4 dinamiği Gazebo'da doğrulanmalı.

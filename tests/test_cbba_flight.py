@@ -69,9 +69,9 @@ def test_unknown_task_rejected():
 # ---------- fly_multi ----------
 def test_fly_multi_args():
     a = fly_multi.parse_args([SCENARIO, "--cbba", "corrected"])
-    assert a.cbba == "corrected" and a.tasks == EIGHT and a.capacity == 1200.0 and not a.allow_close
-    a = fly_multi.parse_args([SCENARIO, "--cbba", "paper_compat", "--tasks", "1", "2", "--allow-close"])
-    assert a.tasks == [1, 2] and a.allow_close
+    assert a.cbba == "corrected" and a.tasks == EIGHT and a.capacity == 1200.0 and not a.no_avoid
+    a = fly_multi.parse_args([SCENARIO, "--cbba", "paper_compat", "--tasks", "1", "2", "--no-avoid"])
+    assert a.tasks == [1, 2] and a.no_avoid
     for bad in ([SCENARIO], [SCENARIO, "--uav1", "1"], [SCENARIO, "--cbba", "corrected", "--uav1", "1"]):
         with pytest.raises(SystemExit):
             fly_multi.parse_args(bad)
@@ -140,17 +140,22 @@ def test_climb_in_place_holds_position_and_waits_for_altitude():
     assert sent and all(x == (1.0, 2.0, -7.5) for x in sent)
 
 
-def test_fly_multi_refuses_unsafe_before_connecting(monkeypatch, alloc, capsys):
-    """Güvensiz atamada main, MAVSDK'ya hiç dokunmadan döner."""
-    def boom(*a, **k):
-        raise AssertionError("baglanti denenmemeliydi")
+def test_fly_multi_warns_but_does_not_block(monkeypatch, alloc, capsys):
+    """A6.2: güvensiz plan artık uçuşu engellemez; uyarı yazılır ve bağlantıya geçilir (ORCA açık)."""
+    class Reached(Exception):
+        pass
 
-    monkeypatch.setattr(fly_multi, "Mavsdk", boom)
+    def fake_mavsdk(*a, **k):
+        raise Reached
+
+    monkeypatch.setattr(fly_multi, "Mavsdk", fake_mavsdk)
     lists = [alloc.assignment[1], alloc.assignment[2]]
     revs = [alloc.reversed[1], alloc.reversed[2]]
-    asyncio.run(fly_multi.main(SCENARIO, lists, "cbba", revs))
+    with pytest.raises(Reached):                                         # bağlantı aşamasına ulaştı
+        asyncio.run(fly_multi.main(SCENARIO, lists, "cbba", revs))
     out = capsys.readouterr().out
-    assert "ucus baslatilmadi" in out and "irtifa farki 5.0 m" in out      # varsayılan dz = 5 m: 9,53 m < 10
+    assert "UYARI" in out and "ORCA carpisma onleme devrede" in out and "irtifa farki 5.0 m" in out
+    assert "ucus baslatilmadi" not in out
 
 
 # ---------- fake_mission / görselleştirme ----------
