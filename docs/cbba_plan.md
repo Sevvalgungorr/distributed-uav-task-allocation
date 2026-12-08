@@ -1081,7 +1081,7 @@ Kaynak: `docs/proje_tanimi.md` (13 numaralı projenin tam metni). Tablo metni c�
 | 7 | "… ve **Gazebo** simülasyon ortamı … sürü davranışları test edilecektir" | ✅ Gazebo Harmonic + PX4 SITL, 2 İHA, canlı rota/şerit çizimi; CBBA ataması uçuşa bağlı (A6.1) | Tamamlandı; 5 İHA D6'da |
 | 8 | "İHA'lar arasındaki **çarpışma önleme** … gerçek zamanlı" | ✅ A6.2: ORCA katmanı (uçuşsuz testli); irtifa ayrımı ek katman. Gazebo'da henüz uçulmadı | Adım 1 (A6.2) — Gazebo doğrulaması kullanıcıda |
 | 9 | "**formasyon koruma manevraları** gerçek zamanlı" | ❌ Yok | Adım 2 (A8) |
-| 10a | "İHA'ların birbirleriyle olan **mesafelerini** … gözeterek görev dağılımını" | 🟡 CBBA puanı İHA'nın kendi konumundan göreve uçuş süresini kullanıyor; İHA'lar arası mesafe atamada yok (yalnızca uçuş öncesi kontrol ve ORCA'da) | Adım 3 (A5) |
+| 10a | "İHA'ların birbirleriyle olan **mesafelerini** … gözeterek görev dağılımını" | 🟡 CBBA puanı İHA'nın kendi konumundan göreve uçuş süresini kullanıyor; İHA'lar arası mesafe atamada yok (yalnızca uçuş öncesi kontrol ve ORCA'da) | **A5'te yapılacak** (yöntem önerisi: A5 → "İHA'lar arası mesafe"; Ponda vd. 2012) |
 | 10b | "… **enerji durumlarını** gözeterek" | 🟡 Kapasite L_t = azami uçuş süresi (enerji bütçesi) atamada var; uçuş sırasında batarya izlenmiyor | Adım 3 (A5) |
 | 10c | "görev dağılımını **dinamik olarak güncellemesi**" | ❌ Atama uçuştan önce bir kez yapılıyor; uçuş sırasında yeniden atama (İHA arızası, batarya, iletişim kesintisi) yok. Altyapı: `network.py` haberleşme grafı alıyor, K16 arıza senaryosu onaylı | Adım 3 (A5) |
 | 11 | "**MAVLink protokolü üzerinden İHA'lar arası veri takası**" | ❌ PX4 ↔ betik arasında MAVLink telemetrisi var (MAVSDK), ama İHA'lar arası veri takası yok: telemetri ve CBBA mesajları tek betikten paylaşılıyor | Adım 4 (A9) |
@@ -1132,7 +1132,7 @@ Kaynak: `docs/proje_tanimi.md` (13 numaralı projenin tam metni). Tablo metni c�
 
 ## A8 — Lider seçimi ve formasyon koruma (PLAN, 8 Aralık 2026; kod yok)
 
-Durum: **plan onaylandı (kullanıcı, 8 Aralık 2026); kod henüz yok.** Tek değişiklik: lider kalp atışı zaman aşımı 1 s → 3 s. Kullanıcı kararları (8 Aralık 2026): formasyon iki katmanlı (lider–takipçi + Reynolds kuralları); senaryo kalkış → formasyonla gidiş → dağılma ve CBBA görevleri → toplanma → formasyonla dönüş; lider seçim algoritmasıyla belirlenir, düşerse yeniden seçilir; formasyonda da ORCA açık.
+Durum: **plan onaylandı (kullanıcı, 8 Aralık 2026); kod henüz yok.** Lider kalp atışı zaman aşımı: 1 s → 3 s → **5 s** (kullanıcı, 8 Aralık 2026; kaynaklı, aşağıda). Kullanıcı kararları (8 Aralık 2026): formasyon iki katmanlı (lider–takipçi + Reynolds kuralları); senaryo kalkış → formasyonla gidiş → dağılma ve CBBA görevleri → toplanma → formasyonla dönüş; lider seçim algoritmasıyla belirlenir, düşerse yeniden seçilir; formasyonda da ORCA açık.
 
 ### Kaynaklar (künyeler doi.org / Crossref kaydından doğrulandı, 8 Aralık 2026)
 
@@ -1197,8 +1197,9 @@ Parametreler (kaynağı yok → hepsi **bizim seçimimiz**, kullanıcı 8 Aralı
 - **Lider düşerse:**
   - F1/F4'te: yeni lider seçilir; takipçiler yeni liderin konumuna göre ofsetleri yeniden hesaplar (formasyondaki boş yer kapanır). Yeni lider rotaya kaldığı yerden devam eder.
   - F2'de: liderin rolü yalnızca toplanma/dönüş için gerekli olduğundan seçim yapılır, ama görev etkisi A5'in konusudur (düşen İHA'nın şeritleri CBBA ile yeniden paylaştırılır, K16).
-- **Kalp atışı zaman aşımı:** **3 s** → **bizim seçimimiz** (kullanıcı kararı, 8 Aralık 2026). Gerekçe: MAVLink HEARTBEAT genelde 1 Hz gönderilir; art arda 3 kayıp liderin düştüğü sayılır, tek bir kayıp paket yanlış seçim başlatmaz.
-  - Not: MAVLink Heartbeat/Connection Protocol belgesi (mavlink.io/en/services/heartbeat.html) radyo bağlantılarında 1 Hz ve **4–5** kayıp mesajdan sonra kopukluk kabulünü tipik örnek olarak veriyor ve eşiğin kanala bağlı olduğunu söylüyor. 3 kayıp bundan daha hızlı tepki verir (daha erken seçim, ama yanlış alarm riski biraz daha yüksek); D5'te 3 ve 5 s ile karşılaştırılabilir.
+- **Kalp atışı zaman aşımı:** **5 s** (kullanıcı kararı, 8 Aralık 2026). **Kaynaklı:** MAVLink Heartbeat/Connection Protocol belgesi (https://mavlink.io/en/services/heartbeat.html, 8 Aralık 2026'da okundu): "On RF telemetry links, components typically publish their heartbeat at 1 Hz and consider another system to have disconnected if four or five messages are not received." 1 Hz × 5 kayıp = 5 s (aralığın üst ucu: yanlış alarm, yani boşuna yeniden seçim, daha az).
+  - Aynı belge: yayın hızı ve kayıp sayısı "kanala bağlıdır (MAVLink tanımlamaz)". Belgedeki değer radyo bağlantıları için tipik örnek; simülasyonda bağlantı UDP. Tezde bu ayrım yazılacak.
+  - İsteğe bağlı: D5'te 3 s ile 5 s karşılaştırılabilir (yeniden seçim süresi ve yanlış alarm sayısı).
 - **Haberleşme:** A9'a kadar seçim mesajları tek betik içinde (A6.2'deki `Board` gibi) aktarılır; bu sınırlılık A9'da MAVLink'e taşınır.
 - **Not:** Bully tam bağlı ağ varsayar. İletişim kesintisi (A5) altında ağın bölünmesi iki lider doğurabilir; bu durum test edilecek ve tezde tartışılacak.
 
@@ -1207,7 +1208,7 @@ Parametreler (kaynağı yok → hepsi **bizim seçimimiz**, kullanıcı 8 Aralı
 1. Lider–takipçi: lider düz giderken takipçinin ofset hatası < 1 m'ye iner (nokta model, uçuşsuz).
 2. Reynolds: üç kural ayrı ayrı (tek komşuyla) beklenen yönü verir.
 3. Formasyon + ORCA: hiçbir anda 3B mesafe < 10 m olmaz (A6.2 eşiği).
-4. Lider seçimi: en yüksek öncelikli İHA lider olur; lider düşürülünce 3 s zaman aşımından sonra (daha önce değil) bir sonraki lider seçilir; formasyon yeniden kurulur.
+4. Lider seçimi: en yüksek öncelikli İHA lider olur; lider düşürülünce 5 s zaman aşımından sonra (daha önce değil) bir sonraki lider seçilir; formasyon yeniden kurulur.
 5. Faz geçişleri: F1 → F2 → F3 → F4 sırası, uçuşsuz `fake_mission` ile.
 6. Gazebo: 2 İHA, kullanıcı başlatır.
 
@@ -1279,3 +1280,40 @@ s_0, δ ve k_i için D1-E'den önce küçük bir duyarlılık taraması yapılı
 - İstatistik: ortam başına sonuçlar; ortalama, standart sapma, ortamların yüzde kaçında hangi yöntemin daha iyi olduğu. Anlamlılık testi (ör. eşleştirilmiş Wilcoxon) kullanılacaksa kaynakla seçilecek → **doğrulanmalı**.
 - Mesaj sayısı tek başına adil değil: CBBA mesajı bir vektör (y, z, zaman damgası), eşik modeli mesajı tek bir şerit numarası. Mesaj boyutu (bayt) ayrıca raporlanır.
 - **Beklenti (hipotez, sonuç değil):** CBBA daha kısa toplam süre ve yüksek tarama oranı; eşik modeli çok daha az mesaj ve plan gerektirmeyen esneklik. Sonuç deneyden sonra yazılır.
+
+## A5 — Dayanıklılık ve dinamik güncelleme: plan notları (8 Aralık 2026; kod yok)
+
+Durum: **not; ayrıntılı A5 planı (paket kaybı D4, İHA arızası ve lider kaybı D5, batarya) ayrıca yazılacak.** Kapsam C5'teki A5 satırıyla aynı; bu bölüm proje tanımından gelen bir eksiği ekliyor.
+
+### İHA'lar arası mesafenin görev dağılımına katılması
+
+**Neden:** Proje tanımı (`docs/proje_tanimi.md`): "Proje, İHA'ların birbirleriyle olan mesafelerini ve enerji durumlarını gözeterek görev dağılımını dinamik olarak güncellemesini kapsar." Şu an CBBA puanında yalnızca her İHA'nın **kendi** konumundan görevlere uçuş süresi var (Grøntved vd. 2023). İHA'lar arası mesafe yalnızca uçuş öncesi kontrolde (`separation.py`) ve ORCA'da (A6.2) kullanılıyor; atamayı etkilemiyor (proje tanımı tablosu, satır 10a).
+
+**Önerilen yöntem: iletişim menzili kısıtlı CBBA (Ponda vd. 2012).**
+
+| Kısa ad | Künye (doi.org/Crossref kaydından doğrulandı, 8 Aralık 2026) |
+|---|---|
+| Ponda vd. 2012 | Ponda, S. S., Johnson, L. B., Kopeikin, A. N., Choi, H.-L., How, J. P. (2012). Distributed planning strategies to ensure network connectivity for dynamic heterogeneous teams. *IEEE Journal on Selected Areas in Communications*, 30(5), 861–869. DOI: 10.1109/JSAC.2012.120603 |
+| Ponda vd. 2010 (öncülü) | Ponda, S., Redding, J., Choi, H.-L., How, J. P., Vavrina, M., Vian, J. (2010). Decentralized planning for complex missions with dynamic communication constraints. *Proc. 2010 American Control Conference*, 3998–4003. DOI: 10.1109/ACC.2010.5531232 |
+| Johnson vd. 2011 (dinamik güncelleme) | Johnson, L., Ponda, S., Choi, H.-L., How, J. (2011). Asynchronous decentralized task allocation for dynamic environments. *Infotech@Aerospace 2011*, AIAA 2011-1441. DOI: 10.2514/6.2011-1441 |
+
+- **Seçim gerekçesi:** CBBA'yı geliştiren grubun (Choi, How) yöntemi; doğrudan CBBA üzerine kurulu. Bu yüzden mevcut `cbba.py`'yi değiştirmeden eklenebilecek bir katman olması beklenir. İHA'lar arası mesafeyi atamaya **iletişim menzili** üzerinden katar: atanan rotalar boyunca İHA'lar arası mesafeler tahmin edilir; ağ kopacaksa plan buna göre düzeltilir (ör. bir İHA'nın "röle" görevi alması ya da görevin bırakılması).
+- **Doğrulama durumu:** Künyeler doğrulandı; makalelerin **tam metni okunmadı**. Yukarıdaki işleyiş özeti (rota boyunca bağlantı tahmini, röle görevi) başlık ve özete dayanıyor → **tam metinden doğrulanmalı**. Uyarlama tam metin okunduktan sonra ayrıntılandırılacak.
+- **Bizim uyarlamamız (öneri):** Atama sonrası, A6.1'deki rampa modeliyle her İHA çiftinin rota boyunca mesafesi hesaplanır (`separation.py` zaten alt sınır için bunu yapıyor). İki sınır var:
+  - **Üst sınır, iletişim menzili R_c:** Ponda vd. 2012'deki bağlantı koşulu. R_c değeri için kaynak (radyo modeli ya da yarışma şartnamesi) bulunacak → **doğrulanmalı**; bulunana kadar test ayarı.
+  - **Alt sınır, güvenlik mesafesi (10 m):** Bu sınır bizim ek önerimiz, Ponda vd.'de yok. Rotaları sık sık yakınlaşan atamalara ceza verilebilir → **bizim seçimimiz**, ayrıca onay gerekir.
+- **Dinamik güncelleme ile ilişki:** Uçuş sırasında yeniden atama (İHA arızası, batarya) için Johnson vd. 2011'in asenkron CBBA'sı (ACBBA) incelenecek; mesafe kontrolü her yeniden atamada tekrar çalışır.
+
+**ORCA ile ilişkisi:**
+
+| | Atamada mesafe (A5, öneri) | ORCA (A6.2, kodda var) |
+|---|---|---|
+| Katman | Görev/plan | Hareket |
+| Zaman ölçeği | Tüm rota (yüzlerce saniye), atama anında | Önümüzdeki 10 s, her 0,1 s'de |
+| Ne sağlar | (a) İHA'lar haberleşme menzilinde kalır; (b) rotalar baştan seyrek yakınlaşır | Anlık çarpışma önleme garantisi (nokta modelde) |
+| Ne sağlamaz | Anlık güvenlik: tahmin rampa modeline dayanır, gerçek uçuş sapar | Haberleşme menzili; ORCA uzaklaşmayı değil yalnızca yaklaşmayı sınırlar |
+
+- İki katman birbirinin yerine geçmez. ORCA her durumda son güvenlik katmanı olarak açık kalır.
+- Atamada mesafeyi gözetmek ORCA'nın daha seyrek devreye girmesini sağlar. Bu önemli, çünkü her ORCA kaçınması İHA'yı şeritten saptırıyor ve o kısım taranmamış kalıyor (A6.2 sınırlılık 3). Ölçülecek: ORCA devreye girme sayısı, en küçük 3B mesafe, ağın bağlı kaldığı süre oranı, tarama oranı. Mesafe katmanı açık/kapalı karşılaştırılır.
+- Haberleşme menzili kopunca CBBA mesajları gitmez (D4/D5 senaryosu). Ponda vd.'nin yöntemi bunu baştan önlemeye çalışır; K19 davranışları ve `network.py`'nin haberleşme grafı burada kullanılır.
+

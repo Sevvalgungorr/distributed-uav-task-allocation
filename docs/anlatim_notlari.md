@@ -363,3 +363,8 @@ Yeni özellikler eklendikçe bu dosyanın sonuna yazılır.
 - **D1-E deneyi:** CBBA ile bu model, D1 koşullarında beş ölçütle karşılaştırılacak: tamamlanan görev, toplam süre, çakışma, mesaj sayısı, tarama oranı.
 - Kaynaktan gelenler (fonksiyon biçimi, ortamlar, hız, kapasite) ile bizim seçtiklerimiz (uyarı artış hızı, eşik katsayısı, karar adımı, tohum sayısı) planda ayrı tabloda.
 
+### 5.15 Lider zaman aşımı 5 s; A5'e İHA'lar arası mesafe (8 Aralık 2026, kod yok)
+- **Lider zaman aşımı 5 s, artık kaynaklı:** MAVLink belgesine göre radyo bağlantılarında heartbeat genelde saniyede 1 kez gönderilir ve 4–5 mesaj gelmezse bağlantı kopmuş sayılır. 5 kayıp = 5 s. Belge bu sayının bağlantı türüne göre değiştiğini de söylüyor; simülasyonda bağlantı UDP. 3 s ile karşılaştırma isteğe bağlı.
+- **İHA'lar arası mesafe atamaya nasıl girecek (A5, öneri):** Ponda vd. 2012'nin CBBA tabanlı yöntemi. Atanan rotalar boyunca İHA'ların birbirine uzaklığı tahmin edilir; haberleşme menzilinin dışına çıkacaklarsa plan düzeltilir (ör. bir İHA aradaki bağlantıyı taşıyan "röle" olur).
+- **ORCA ile farkı:** ORCA anlık çarpışmayı önler (önümüzdeki 10 saniye). Atamadaki mesafe ise bütün rotaya bakar: İHA'lar haberleşme menzilinde kalsın ve gereksiz yakınlaşmasın diye. İkisi birlikte çalışır; ORCA her zaman son güvenlik katmanı.
+
