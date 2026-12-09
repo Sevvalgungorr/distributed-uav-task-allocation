@@ -390,3 +390,10 @@ Yeni özellikler eklendikçe bu dosyanın sonuna yazılır.
 - **İrtifa çizgisi:** Her İHA'dan zemindeki izine ince dikey bir çizgi iniyor. İz zeminde çizildiği için hangi izin hangi yükseklikteki İHA'ya ait olduğunu bu çizgi gösteriyor.
 - **Eski görünüm:** `make_world --low-obstacles` (1 m, opak) ve `live_markers --no-alt-line`.
 
+### 5.19 ORCA artık engelleri biliyor; 9 Aralık uçuşu (9 Aralık 2026)
+- **Görev başında İHA-1 geri gidiyor:** İki İHA kalkışta 3 m aralıklı. ORCA'ya göre bu çok yakın (yatayda 9,8 m'lik güvenlik dairesi), bu yüzden ikisini birbirinden uzaklaştırıyor. İHA-2 kuzeye, İHA-1 güneye (geriye) itiliyor; İHA-1 alanın 4,5 m dışına çıkıyor, 3,5 s sonra dönüyor. Bu bir arıza değil; tezde ORCA'nın görünür örneği olarak anlatılacak.
+- **ORCA'ya engel kısıtı (A6.4):** Kaçınma sırasında İHA artık engele itilmiyor. Makaledeki kural (van den Berg vd. 2011 §5.4): engel kısıtı hiç gevşetilmez, kaçınmanın tamamı İHA'da. Kısıt yalnızca ORCA devredeyken ekleniyor; normal uçuşta engelden kaçınmayı rota planlayıcısı yapıyor.
+- **3 s nereden geliyor:** İHA engele yaklaştıkça izin verilen hız azalıyor. Bu yavaşlama, makaledeki azami ivmeyi (1 m/s²) aşmasın diye en az 3 m/s ÷ 1 m/s² = 3 s gerekiyor.
+- **Şerit ucundaki taşma (0,4–0,5 m):** Tamamı takip hatası. İHA şeridin ucunda dururken hedef noktayı biraz geçiyor. Şerit uçları veri setinde tam engel kenarında olduğu için İHA'nın gövdesi (yarıçap 0,39 m) zaten kenardan taşıyor. Bu veri setinin bir özelliği; şimdilik düzeltilmiyor.
+- **Takip hatası iki türlü yazılıyor:** ORCA hariç en çok 0,52 m; ORCA dahil İHA-1'de 5,2 m (geri gitme), İHA-2'de 4,0 m (ORCA'dan sonra sıradaki noktaya düz gidiş, çapraz bacakta).
+

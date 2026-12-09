@@ -1378,7 +1378,7 @@ Durum: **not; ayrıntılı A5 planı (paket kaybı D4, İHA arızası ve lider k
 3. ORCA kaçınması engel bilmez (A6.4'e kadar).
 4. Kalkış ve irtifa ayarı sırasında ORCA çalışmaz (A6.2 sınırlılık 2); 11 m aralık bu aşamayı da eşiğin üstünde tutar.
 
-## A6.4 — ORCA'ya statik engel kısıtı (PLAN, 9 Aralık 2026; kod yok)
+## A6.4 — ORCA'ya statik engel kısıtı (plan 9 Aralık 2026; **onaylandı, kararlar aşağıda "A6.4 kararları"**)
 
 **Kaynak (tam metinden doğrulandı, 9 Aralık 2026):**
 - van den Berg, Guy, Lin, Manocha (2011), §5.4 "Static Obstacles", Denklem 11, Şekil 6. Yazarların sitesindeki PDF'in (gamma.cs.unc.edu/ORCA/publications/ORCA.pdf) 12–13. sayfaları. Künye A6.2'de.
@@ -1389,7 +1389,7 @@ Durum: **not; ayrıntılı A5 planı (paket kaybı D4, İHA arızası ve lider k
   - Engel kısıtları "hard"dır: doğrusal program çözümsüz kalınca robot kısıtları gevşetilir, **engel kısıtları gevşetilmez**.
   - Bu kısıtlar yalnızca çarpışmayı önler, engelin etrafından dolaştırmaz. Hedefe giden yön tercih edilen hızda olmalıdır ("global path planning"). Bizde bu, büyütülmüş engellerle hesaplanan geçiş yolu (A6.3).
 
-**Plan (onay bekliyor):**
+**Plan (onaylandı 9 Aralık 2026; 3. madde "A6.4 kararları"nda kesinleşti):**
 1. `avoidance.py`'ye `obstacle_lines(p, obstacles, r, tau_obs)`: İHA'ya yakın engel kenarlarından yarım düzlemler (§5.4, share = 1, v_opt = 0). Engel şekli: **gerçek boyutta** engeller + İHA yarıçapı. Büyütülmüş engeller kullanılmaz, çünkü şeritler gerçek kenarda; büyütülmüş engelle şerit uçuşu da yasak olur.
 2. `new_velocity`: engel kısıtları önce ve hiç gevşetilmeden; robot kısıtları sonra (RVO2 kütüphanesindeki `linearProgram3(..., numObstLines, ...)` yapısı; §5.1–5.4).
 3. Parametreler: τ_engel (makale yalnızca "daha küçük" diyor; değer **bizim seçimimiz**, ör. 2 s, gerekçesiyle) ve yalnızca bu mesafedeki kenarlar (performans).
@@ -1433,3 +1433,73 @@ Durum: **not; ayrıntılı A5 planı (paket kaybı D4, İHA arızası ve lider k
 - Görev aşaması **GÜVENLİ**: başlangıçta 5,68 m, 1,9. s'de 10 m'yi geçiyor, sonra en az 10,35 m.
 - Şekil (b) kalkış/iniş aralıklarını gri gölgeliyor; 10 m eşik çizgisi yalnızca görev aşamasında.
 
+
+## A6.4 kararları (kullanıcı onayı, 9 Aralık 2026)
+
+| # | Karar | Gerekçe / kaynak |
+|---|---|---|
+| 1 | Engel kısıtları **yalnızca ORCA bir komşu İHA yüzünden devredeyken** eklenir | Şeritler veri setinde engel kenarında (CoverageTasks). Kısıt hep açık olsaydı, şerit uçuşunda İHA engele "değiyor" sayılırdı. Normal uçuşta engelden kaçınmayı geçiş yolu planlayıcısı yapar (A6.3, büyütülmüş engeller). Makale de engel kısıtının yalnızca çarpışmayı önlediğini, yönü global planın vermesi gerektiğini söylüyor (§5.4). |
+| 2 | **τ_engel = 3 s** (`params.AVOID_OBST_TIME_HORIZON_S`) | Kısıt v·n ≤ (d − r)/τ: izin verilen yaklaşma hızı mesafeyle doğrusal azalır. Gereken yavaşlama en fazla v/τ ≤ v_max/τ. Bunun a_max'ı aşmaması için τ ≥ v_max/a_max = 3 / 1 = **3 s** (Grøntved vd. 2023 hareket modeli, CLAUDE.md §13). 3 s < 10 s (robotlar için τ), makalenin "smaller value of τ" koşulu da sağlanıyor. Sayı türetilmiş, uydurulmamış; yine de deney parametresi değil, simülasyon güvenlik ayarı. |
+| 3 | Yalnızca **d − r < τ_engel · v_max = 9 m** olan kenarlar | Daha uzaktaki kenarın yarım düzlemi bütün hız dairesini (|v| ≤ v_max) içerir, yani hiçbir hızı yasaklamaz. Performans için atlanır; sonuç değişmez. |
+| 4 | Engel şekli: gerçek boyutta poligon; İHA yarıçapı r = `UAV_RADIUS_M` (0,386 m) | Plan 1. madde. Büyütülmüş engel (0,92 m) kullanılmaz. |
+
+**Uygulama (§5.4'ün kenar başına uygulanması):**
+- Makale engelleri çizgi parçalarıyla modelliyor. Her kenar için İHA'ya göre en yakın nokta q bulunur, d = |q|, n = q/d. Kenar ⊕ D(0, r) dışbükey bir "kapsül"dür. v_opt = 0 iken VO^τ'nun 0'a en yakın noktası (d − r)·n/τ'dur. Bu noktadaki teğet yarım düzlem: **v·n ≤ (d − r)/τ**. Dışbükeylikten, kenarın VO'sunun tamamı yasak tarafta kalır, yani kısıt güvenli yönde.
+- Durmak (v = 0) her kısıtı sağlar. Bu yüzden engel kısıtları kendi aralarında hiçbir zaman çelişmez.
+- **Zaten çok yakınsa** (d ≤ r): kısıt v·n ≤ 0, yani daha fazla yaklaşamaz ama dışarı itilmez (RVO2'deki "collision with obstacle" durumu). Şerit kenarında uçuşa böylece izin verilir.
+- **İHA merkezi engelin içindeyse** (ölçülen takip hatası: 0,5 m'ye kadar): o engelin kısıtları atlanır. Yoksa her kenar dışarı çıkışı da yasaklar ve İHA kilitlenir. Sınırlılık olarak yazılır.
+- Doğrusal program: engel satırları önce gelir. `_lp3` yalnızca robot satırlarını gevşetir, engel satırları projeksiyonda değişmeden kalır (RVO2 `linearProgram3(..., numObstLines, ...)`).
+- Bu uygulama RVO2'den biraz daha temkinli. RVO2 köşelerde ayrıca bacaklar kuruyor; biz her kenarı ayrı ele alıyoruz ve bütün yarım düzlemlerin kesişimini alıyoruz.
+
+**Testler** (`tests/test_avoidance_obstacles.py`):
+- (a) Engel listesi boşken `avoid` A6.2 ile birebir aynı sonucu verir.
+- (b) İki İHA kaçınırken biri engel kenarına doğru itilir, ama engele girmez.
+- (c) Tercih edilen hız engele doğruysa İHA kenardan önce durur, içeri girmez.
+
+**Sınırlılık (testte görüldü, 9 Aralık 2026):** Engel kısıtı ORCA devredeyken İHA'yı engelin r kadar önünde tutar. ORCA bitince `fly_to` sıradaki noktaya **bulunduğu yerden düz** gider; bu düz gidiş engellere göre kontrol edilmez. Kafa kafaya testinde (b) ORCA'dan sonraki düz dönüş engelin köşesini 0,46 m kesti. Gerçek uçuşta sıradaki nokta büyütülmüş engellerle planlanmış geçiş yolunun bir köşesi olduğu için risk daha küçük, ama sıfır değil. Çözüm adayı (şimdi kod yok): ORCA bitince kalan geçiş yolunu bulunulan konumdan yeniden planlamak.
+
+**Kod:** `swarm_sim/avoidance.py` (`obstacle_lines`, `new_velocity(..., num_obst)`, `avoid(..., obstacles=)`, `AvoidingOffboard(..., obstacles=)`), `swarm_core/params.AVOID_OBST_TIME_HORIZON_S`, `fly_multi` engelleri senaryodan verir. Testler: `tests/test_avoidance_obstacles.py` (9 test).
+
+**Bu uçuşa (9 Aralık) etkisi:** ORCA yalnızca kalkış bölgesinde, (0,0)–(0,8) arasında devredeydi. 9 m içinde hiç engel kenarı yoktu. A6.4 bu uçuşu değiştirmezdi; şerit ucundaki taşmalar ORCA kapalıyken oldu (aşağıda).
+
+## 9 Aralık 2026 uçuşu — gözlemler (iki İHA, CBBA corrected + ORCA, engel payı 0,92 m)
+
+Kayıt: `docs/evidence/flight_2026-12-09/` (run.json, orca_events.csv, report.txt). Şekiller: `docs/figures/flight_2026-12-09_top.png`, `..._distance.png`. Atama: İHA-1 25, 44, 43, 41; İHA-2 1, 2, 4, 3 (1 ve 2 ters).
+
+### Gözlemlenen davranış: görev başında İHA-1 geri gidiyor (kullanıcı kararı: olduğu gibi kalır, tezde yazılır)
+- Görev başında iki İHA kalkış noktalarının üstünde: yatayda 3 m, dikeyde 5 m.
+- ORCA'nın yatay bileşik yarıçapı √(11² − 5²) = 9,8 m, yani 3 m'den büyük. ORCA bu yüzden İHA'ları zaten çakışmış sayıyor ve "bir adımda ayrıl" kuralını uyguluyor (`orca_line`, çakışma dalı):
+  - İHA-2 kuzeye itiliyor: (0; 3,0) → (0; 6,3), 1,7 s.
+  - İHA-1 güneye, **geriye** itiliyor: (0; 0) → (−0,17; −4,52), 3,5 s.
+- **İHA-1 alanın 4,5 m dışına çıktı** (alan sınırı y = 0). Rotaya en büyük uzaklık 5,23 m (görev başından 2,7 s sonra).
+- Nedeni: CBBA İHA-1'e kuzeydeki şeritleri verdi. İHA-1'in yolu İHA-2'nin kalkış noktası (0,3)'ten geçiyor (A6.3 ek'teki kesişme; uçuş öncesi kontrol GÜVENSİZ uyarmıştı).
+- Mesafe kuralı ihlal edilmedi: görev aşaması GÜVENLİ (başlangıç 5,66 m, 1,6. s'de 10 m'yi geçiyor, sonra en az 10,47 m).
+- Tezde ORCA'nın görünür bir örneği olarak yazılacak. Sınırlılık: ORCA alan sınırını bilmiyor.
+
+### Şerit uçlarındaki engel taşması: veri seti özelliği (kullanıcı kararı: şimdilik düzeltme yok)
+Ölçüm aynı kayıttan yapıldı, 0,10 m'den derin bütün girişler (10 giriş, her biri 1,5–2,6 s):
+
+| İHA | Engel | Merkezin en derin girişi | Planlanan rotanın oradaki derinliği | Takip hatası (rotaya uzaklık) | Gövde örtüşmesi (merkez + r) |
+|---|---|---|---|---|---|
+| 1 | 3 | 0,41 m | 0,00 m | 0,46 m | 0,80 m |
+| 2 | 4 | 0,40 m | 0,00 m | 0,50 m | 0,78 m |
+| 2 | 9 | 0,52 m | 0,00 m | 0,52 m | 0,90 m |
+
+- **Raporlanan 0,41–0,52 m'nin tamamı takip hatası.** Bu sayı İHA *merkezinin* derinliği. Planlanan rotanın derinliği her noktada 0; şerit uçları tam kenarda.
+- Bütün girişler **şerit ucundaki dönüş noktasında** oluyor: rotaya uzaklık, en yakın rota köşesine uzaklığa eşit. Yani İHA durma sırasında hedef noktayı geçiyor. Hiçbiri ORCA devredeyken olmadı.
+- **İHA yarıçapı bu sayıda yok; üstüne eklenir.** Şerit ucu kenarda olduğu için, takip hatası sıfır olsa bile gövde engele r = 0,386 m girer. Örnek: engel 9'daki 0,90 m'lik örtüşmenin 0,39 m'si (%43) yarıçaptan, 0,52 m'si (%57) takip hatasından.
+- **Veri seti özelliği:** CoverageTasks (Grøntved vd. 2023) şerit uçlarını engel kenarına koyuyor. Geçiş yollarında güvenlik payı var (A6.3), şeritlerde yok (A6.3 sınırlılık 1).
+- Engellerde çarpışma geometrisi yok (görselleştirme), bu yüzden simülasyonda temas olmuyor.
+
+### Takip hatası: ORCA dahil ve hariç (kullanıcı sorusu)
+- Rapordaki 0,52 m **ORCA'yı içermiyor.** ORCA aralıkları ve bitişten sonraki 15 s (`flight_report.AFTER_ORCA_S`) çıkarılıyor.
+- Rapor artık ikisini de yazıyor:
+
+| İHA | Hariç: ort / %95 / en büyük | **Dahil:** ort / %95 / en büyük | 1 m'den büyük sapma |
+|---|---|---|---|
+| 1 | 0,12 / 0,41 / 0,52 m | 0,22 / 0,42 / **5,23 m** (görev başından 2,7 s) | 0,9–4,8. s (geri gitme ve dönüş) |
+| 2 | 0,08 / 0,27 / 0,52 m | 0,29 / 2,16 / **4,00 m** (görev başından 2,7 s) | 1,0–14,6. s (çapraz bacak) |
+
+(Raporda süreler arm'dan itibaren; görev arm'dan 15,2 s sonra başlıyor.)
+- **Videodaki gözlem doğrulandı.** ORCA İHA-2'yi (0; 6,3)'e itti. ORCA bitince `fly_to` sıradaki noktaya, geçiş yolunun (41, 35) köşesine, **bulunduğu yerden düz** gidiyor. Kesikli rota ise (0,3)'ten çizilmiş. İki doğru köşeye kadar birleşmiyor, en büyük fark 4,0 m. Sapma 1 m'nin altına görev başından 14,6 s sonra iniyor.
+- Sınırlılık: ORCA sonrası rotaya dönüş "sıradaki noktaya düz" yapılıyor, planlanan doğruya geri dönülmüyor. Geçiş yolunda bu düz gidiş büyütülmüş engellere göre kontrol edilmiyor. Bu uçuşta engele yaklaşılmadı (çapraz bacak açık alanda).
