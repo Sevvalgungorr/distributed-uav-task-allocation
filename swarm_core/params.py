@@ -65,6 +65,13 @@ TRACK_ERROR_M = 0.53      # Ölçülen en büyük yatay takip hatası (planlanan
                           #   docs/evidence/flight_2026-12-08 --ulog1 ... --ulog2 ... (report.txt).
 OBSTACLE_INFLATE_M = 0.92  # = UAV_RADIUS_M + TRACK_ERROR_M = 0,916 -> 0,92 m (yukarı yuvarlandı)
 
+# --- ORCA statik engel kısıtı (A6.4, 9 Aralık 2026; kullanıcı onayı) ---
+# [van den Berg vd. 2011, §5.4]: engeller için robotlara göre "smaller value of τ". Değer TÜRETİLDİ:
+# kısıt v·n <= (d - r)/τ izin verilen yaklaşma hızını mesafeyle doğrusal azaltır; gereken yavaşlama en fazla
+# v_max/τ. a_max'ı aşmaması için τ >= v_max/a_max = 3 s [G §V hareket modeli]. 3 s < AVOID_TIME_HORIZON_S (10 s).
+# Simülasyon güvenlik ayarı (deney parametresi değil). Engel şekli: gerçek poligon + UAV_RADIUS_M.
+AVOID_OBST_TIME_HORIZON_S = V_MAX_MS / A_MAX_MS2   # = 3,0 s
+
 # --- Kalkış noktaları ---
 # BİZİM SEÇİMİMİZ (simülasyon güvenlik ayarı; kullanıcı kararı 9 Aralık 2026): (0,0) ve (0,3), 3 m aralık.
 # Gerekçe: kalkışta İHA'lar birbirine yaklaşmaz, sabit 3 m aralıkta dikey yükselir; x500 çapı 2 × 0,386 =

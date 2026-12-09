@@ -138,7 +138,7 @@ async def mission(uav, plan, env, events):
     # Çarpışma önleme katmanı (A6.2): fly_to'nun hız komutları ORCA'dan geçer; diğer çağrılar aynen.
     offboard = avoidance.AvoidingOffboard(plan["offboard"], uav.telemetry, frame, uav.expected_system_id,
                                           board, 1.0 / SETPOINT_RATE_HZ, VelocityNedYaw, tag,
-                                          enabled=plan["avoid"])
+                                          enabled=plan["avoid"], obstacles=plan.get("obstacles", ()))
     board.set_cooperative(uav.expected_system_id, plan["avoid"])
     log, clock, uid = plan.get("log"), plan.get("clock"), uav.expected_system_id
     if log is not None:
@@ -241,7 +241,9 @@ async def main(scenario_path, task_lists, source="manual", reversed_lists=None, 
     geo = GeoFrame(*read_world_origin(WORLDS_DIR / f"{world_name_for(scenario_path)}.sdf"))
     uavs = [UavLink("IHA1", 0), UavLink("IHA2", 1)]
     board = avoidance.Board()
+    obstacles = load_obstacles(scenario_path)        # A6.4: ORCA engel kısıtı (gerçek boyut)
     plans = {u.name: {"start": s, "alt_offset": off, "board": board, "avoid": avoid, "log": log,
+                      "obstacles": obstacles,
                       "clock": Px4Clock(),
                       "tasks": [cbba_assign.oriented(all_tasks[t], r) for t, r in zip(ids, revs)]}
              for u, s, off, ids, revs in zip(uavs, starts, offsets, task_lists, reversed_lists)}

@@ -24,15 +24,23 @@ Simetri: Tam kafa kafaya gelişte ORCA iki İHA'yı aynı doğru üzerinde yava�
 bizim seçimimiz; RVO2 örnekleri aynı amaçla küçük rastgele sapma kullanır). İki İHA da sağa
 saptığı için birbirlerinin solundan geçerler.
 
+Statik engeller (A6.4) [§5.4]: engel kenarları için yarım düzlemler, payın tamamı İHA'da (share = 1),
+v_opt = 0 (durmak her zaman geçerli), τ_engel = AVOID_OBST_TIME_HORIZON_S. Engel kısıtları doğrusal
+programda ÖNCE gelir ve HİÇ gevşetilmez (RVO2 linearProgram3'teki numObstLines yapısı). Kullanıcı kararı
+(9 Aralık 2026): yalnızca ORCA bir komşu İHA yüzünden devredeyken eklenir; normal uçuşta engelden kaçınmayı
+geçiş yolu planlayıcısı (büyütülmüş engeller, A6.3) yapar. Ayrıntı: docs/cbba_plan.md "A6.4 kararları".
+
 Bu modül MAVSDK import etmez; uçuş katmanı (AvoidingOffboard) mavsdk nesnelerini dışarıdan alır.
 """
 
 import math
 
 from swarm_core.params import (
+    AVOID_OBST_TIME_HORIZON_S,
     AVOID_RADIUS_M,
     AVOID_SYMMETRY_BREAK_RAD,
     AVOID_TIME_HORIZON_S,
+    UAV_RADIUS_M,
     V_MAX_MS,
 )
 
@@ -159,14 +167,17 @@ def _lp2(lines, radius, opt, direction_opt=False):
     return len(lines), result
 
 
-def _lp3(lines, begin, radius, result):
-    """Uygun hız yoksa kısıt ihlalini en aza indiren hız [§5.2, son paragraf]."""
+def _lp3(lines, num_obst, begin, radius, result):
+    """Uygun hız yoksa kısıt ihlalini en aza indiren hız [§5.2, son paragraf].
+
+    İlk num_obst satır engel kısıtıdır [§5.4]: projeksiyona olduğu gibi girer, yani hiç gevşetilmez.
+    """
     distance = 0.0
     for i in range(begin, len(lines)):
         point, d = lines[i]
         if _det(d, _sub(point, result)) > distance:
-            proj = []
-            for j in range(i):
+            proj = list(lines[:num_obst])
+            for j in range(num_obst, i):
                 pj, dj = lines[j]
                 det = _det(d, dj)
                 if abs(det) <= EPS:
@@ -186,12 +197,74 @@ def _lp3(lines, begin, radius, result):
     return result
 
 
-def new_velocity(lines, v_pref, v_max):
-    """Tüm ORCA kısıtlarını sağlayan, v_pref'e en yakın ve |v| <= v_max olan hız."""
+def new_velocity(lines, v_pref, v_max, num_obst=0):
+    """Tüm ORCA kısıtlarını sağlayan, v_pref'e en yakın ve |v| <= v_max olan hız.
+
+    lines'ın ilk num_obst satırı engel kısıtıdır (A6.4); çözümsüzlükte yalnızca robot satırları gevşer.
+    """
     fail, result = _lp2(lines, v_max, v_pref)
     if fail < len(lines):
-        result = _lp3(lines, fail, v_max, result)
+        result = _lp3(lines, num_obst, fail, v_max, result)
     return result
+
+
+# ---------- statik engel kısıtı [§5.4] (A6.4) ----------
+def _closest_on_segment(p, a, b):
+    ab = _sub(b, a)
+    L2 = _dot(ab, ab)
+    t = 0.0 if L2 <= EPS else max(0.0, min(1.0, _dot(_sub(p, a), ab) / L2))
+    return _add(a, _mul(ab, t))
+
+
+def _ring(poly):
+    pts = [tuple(q) for q in poly]
+    return pts[:-1] if len(pts) > 1 and pts[0] == pts[-1] else pts
+
+
+def _inside(p, ring):
+    """Işın atma ile nokta-poligon içi testi (kenar üstü belirsiz; güvenli tarafta önemsiz)."""
+    x, y = p
+    inside = False
+    for (x1, y1), (x2, y2) in zip(ring, ring[1:] + ring[:1]):
+        if (y1 > y) != (y2 > y) and x < (x2 - x1) * (y - y1) / (y2 - y1) + x1:
+            inside = not inside
+    return inside
+
+
+def _signed_area(ring):
+    return 0.5 * sum(x1 * y2 - x2 * y1 for (x1, y1), (x2, y2) in zip(ring, ring[1:] + ring[:1]))
+
+
+def obstacle_lines(p, obstacles, r=UAV_RADIUS_M, tau=AVOID_OBST_TIME_HORIZON_S, v_max=V_MAX_MS):
+    """İHA'ya yakın engel kenarlarından yarım düzlemler: [(nokta, yön), ...], izin verilen bölge yönün SOLU.
+
+    Her kenar ⊕ D(0, r) dışbükey bir kapsüldür. v_opt = 0 iken VO^τ'nun 0'a en yakın noktası (d − r)·n/τ;
+    teğet yarım düzlem v·n <= (d − r)/τ (n: İHA'dan kenarın en yakın noktasına birim vektör). Dışbükeylikten
+    kenarın VO'su tamamen yasak tarafta kalır. d <= r ise v·n <= 0: daha fazla yaklaşamaz, dışarı itilmez
+    (RVO2 "collision with obstacle"). d − r >= τ·v_max olan kenar hiçbir hızı yasaklamaz, atlanır.
+    İHA merkezi poligonun içindeyse o engel atlanır (yoksa dışarı çıkış da yasaklanır; sınırlılık).
+    """
+    lines = []
+    reach = tau * v_max
+    for poly in obstacles:
+        ring = _ring(poly)
+        if len(ring) < 2 or _inside(p, ring):
+            continue
+        ccw = _signed_area(ring) > 0.0
+        for a, b in zip(ring, ring[1:] + ring[:1]):
+            q = _sub(_closest_on_segment(p, a, b), p)
+            dist = _norm(q)
+            if dist - r >= reach:
+                continue
+            if dist > EPS:
+                n = _mul(q, 1.0 / dist)
+            else:                                        # tam kenar üstünde: içe dönük kenar normali
+                e = _sub(b, a)
+                le = max(_norm(e), EPS)
+                n = _mul((-e[1], e[0]) if ccw else (e[1], -e[0]), 1.0 / le)
+            bound = max(dist - r, 0.0) / tau
+            lines.append((_mul(n, bound), (-n[1], n[0])))
+    return lines
 
 
 # ---------- tek İHA için karar ----------
@@ -203,12 +276,14 @@ def horizontal_radius(combined_radius, dz):
 
 
 def avoid(p, v, alt, neighbours, v_pref, dt, radius=AVOID_RADIUS_M, tau=AVOID_TIME_HORIZON_S,
-          v_max=V_MAX_MS, symmetry=AVOID_SYMMETRY_BREAK_RAD):
+          v_max=V_MAX_MS, symmetry=AVOID_SYMMETRY_BREAK_RAD, obstacles=()):
     """Döner: (yeni yatay hız, kaçınma etkin mi).
 
     p, v, alt: kendi yatay konum, yatay hız, irtifa.
     neighbours: [(p, v, alt), ...] ya da [(p, v, alt, kaçınıyor_mu), ...] (varsayılan: kaçınıyor).
     v_pref: uçuş döngüsünün istediği yatay hız (fly_to). Tehlike yoksa aynen döner.
+    obstacles: veri seti engel poligonları [[(x, y), ...], ...] (A6.4). Yalnızca kaçınma etkinken
+               kısıt olarak eklenir; boşsa davranış A6.2 ile aynı.
     """
     lines = []
     for nb in neighbours:
@@ -223,7 +298,8 @@ def avoid(p, v, alt, neighbours, v_pref, dt, radius=AVOID_RADIUS_M, tau=AVOID_TI
     if all(_det(d, _sub(pt, v_pref)) <= 0.0 for pt, d in lines) and _norm(v_pref) <= v_max + EPS:
         return v_pref, False                             # tercih edilen hız zaten güvenli
     pref = rotate(v_pref, -symmetry)                     # simetriyi kır: hafif sağa
-    return new_velocity(lines, pref, v_max), True
+    obst = obstacle_lines(p, obstacles, v_max=v_max) if obstacles else []
+    return new_velocity(obst + lines, pref, v_max, num_obst=len(obst)), True
 
 
 # ---------- uçuş katmanı ----------
@@ -262,8 +338,10 @@ class AvoidingOffboard:
     çağrılar değişmeden geçer (sınırlılık: konum tutma sırasında kaçınma yok).
     """
 
-    def __init__(self, offboard, telemetry, frame, uav, board, dt, velocity_cls, tag="", enabled=True):
+    def __init__(self, offboard, telemetry, frame, uav, board, dt, velocity_cls, tag="", enabled=True,
+                 obstacles=()):
         self._offboard, self._telemetry, self._frame = offboard, telemetry, frame
+        self._obstacles = list(obstacles)                # A6.4: veri seti engelleri (gerçek boyut)
         self._uav, self._board, self._dt = uav, board, dt
         self._velocity_cls, self._tag, self.enabled = velocity_cls, tag, enabled
         self.active = False
@@ -279,7 +357,8 @@ class AvoidingOffboard:
         p, v, alt = ned_to_state(await self._telemetry.position_velocity_ned(), self._frame)
         self._board.update(self._uav, p, v, alt)
         pref = (sp.east_m_s, sp.north_m_s)
-        (vx, vy), active = avoid(p, v, alt, self._board.others(self._uav), pref, self._dt)
+        (vx, vy), active = avoid(p, v, alt, self._board.others(self._uav), pref, self._dt,
+                                 obstacles=self._obstacles)
         if active != self.active:
             self.active = active
             if active:
