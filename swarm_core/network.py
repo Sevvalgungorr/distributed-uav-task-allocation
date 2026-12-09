@@ -49,8 +49,11 @@ def run_round(agents, graph):
     return [a.update_task(inbox[i]) for i, a in enumerate(agents)]
 
 
-def run(agents, graph=None, max_rounds=MAX_ROUNDS):
-    """Bütün İHA'lar aynı turda yakınsayana kadar tur atar. Döner: tur sayısı [T23 102-157]."""
+def run(agents, graph=None, max_rounds=MAX_ROUNDS, on_round=None):
+    """Bütün İHA'lar aynı turda yakınsayana kadar tur atar. Döner: tur sayısı [T23 102-157].
+
+    on_round(t, yakınsayan_sayısı): isteğe bağlı ilerleme bildirimi (D7 deneyi); algoritmayı etkilemez.
+    """
     n = len(agents)
     if [a.id for a in agents] != list(range(n)):
         raise ValueError("ajan kimlikleri 0..N-1 sirasinda olmali (graf indeksleri)")
@@ -59,6 +62,8 @@ def run(agents, graph=None, max_rounds=MAX_ROUNDS):
     graph = full_graph(n) if graph is None else graph
     for t in range(1, max_rounds + 1):
         converged = run_round(agents, graph)
+        if on_round is not None:
+            on_round(t, sum(converged))
         if sum(converged) == n:                                   # [T23 152-153]
             return t
     raise RuntimeError(f"CBBA {max_rounds} turda yakinsamadi (MAX_ROUNDS test ayari)")

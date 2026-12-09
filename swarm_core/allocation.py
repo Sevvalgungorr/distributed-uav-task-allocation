@@ -33,13 +33,14 @@ class Allocation:
                 "start": self.start, "source": self.source}
 
 
-def run_cbba(tasks, starts, capacity_s, env, mode="paper_compat", graph=None, max_rounds=network.MAX_ROUNDS):
+def run_cbba(tasks, starts, capacity_s, env, mode="paper_compat", graph=None, max_rounds=network.MAX_ROUNDS,
+             on_round=None):
     """tasks: swarm_core.models.Task listesi (load_tasks); starts: İHA başına (x, y)."""
     lanes = [(tuple(map(float, t.waypoints[0])), tuple(map(float, t.waypoints[-1]))) for t in tasks]
     ids = [t.task_id for t in tasks]
     scorer = Scorer(env, mode)
     agents = [CbbaAgent(i, s, lanes, capacity_s, scorer, len(starts), mode=mode) for i, s in enumerate(starts)]
-    iterations = network.run(agents, graph, max_rounds)
+    iterations = network.run(agents, graph, max_rounds, on_round)
     return Allocation(
         assignment={a.id + 1: [ids[j] for j in a.path] for a in agents},
         reversed={a.id + 1: a.path_reversed() for a in agents},

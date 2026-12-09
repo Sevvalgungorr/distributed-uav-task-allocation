@@ -650,7 +650,7 @@ S_i^{p_i} = Σ_{j ∈ p_i}  λ^{τ_ij(p_i)} · c̄_j                            
 | `c̄_j` | 1 | [G §IV-A] "sabit"; [T23 Task.py:13] | K3 ✅ |
 | `ω` (azami atama çarpanı) | 15 | [G §V] → Turner 2017; [T23 CBBA.py:72] `removal_threshold = 15` | Tanım koddan (K5 ✅) |
 | Kapasite (D1) | 2 İHA × **1200 s** | [G §V-A, PDF s. 6: "using two agents with 1200 s capacity each" ve "two agents, each with a 1200 s capacity"; Fig. 2 (s. 6) ve Fig. 3 (s. 7) alt yazıları]. Yazarların kodu: `trajallocpy_2023/main.py:148` (`capacity = 1200`), `run_experiments.sh:3-4` (yorum satırı). Veri seti (CoverageTasks JSON) kapasite içermiyor. **Kaynak makale; bizim seçimimiz değil.** | ⚠️ Yazarların sonuç dosyalarında farklı değerler gözlemlendi (C10) |
-| Kapasite (ölçeklenebilirlik) | 2: 1500 · 4: 750 · 6: 600 · 8/10/12/14: 500 s | [G Fig. 4–5] | ⚠️ İHA sayıları 2'şer adımla. Deney betiğinde farklı değerler gözlemlendi (C10) |
+| Kapasite (ölçeklenebilirlik) | 2: 1500 · 4: 750 · 6: 600 · 8/10/12/14: 500 s | [G Fig. 4–5 alt yazıları, PDF s. 7; tam metinden doğrulandı 9 Aralık 2026] | ⚠️ İHA sayıları 2'şer adımla. Deney betiğinde farklı değerler gözlemlendi (C10) |
 | Ağ | Tam bağlı | [G §V]; [T23 Experiment.py:27] | |
 | Depot | Rastgele, ortak | [G §V-A]; [T23 main.py:83-84, CoverageProblem.py:69-74] | K4 ✅ |
 | Veri seti | AC300: 300 ortam, 10.000 m², 0–15 engel, 35–161 görev | [G §V] | |
@@ -1523,12 +1523,12 @@ Kayıt: `docs/evidence/flight_2026-12-09/` (run.json, orca_events.csv, report.tx
 | Ayar | Değer | Kaynak / gerekçe |
 |---|---|---|
 | Ortam | AC10_0000 (107 görev, 10 engel) | Veri seti (§12). Gazebo uçuşlarıyla aynı ortam |
-| İHA sayısı | 1, 2, 4 | Kullanıcı kararı |
+| İHA sayısı | **1, 2, 4, 6** | Kullanıcı kararı (9 Aralık 2026). 6 İHA yalnızca ortak kalkış (0,0) ve sınırsız kapasite. 8 İHA çıkarıldı (aşağıda "D7 ek kararlar") |
 | Mod | `corrected` | K14: projenin kendi deneyleri |
 | Hareket modeli, λ, ω | v_max 3 m/s, a_max 1 m/s², λ 0,95, ω 15 | [G §V], C4 |
 | Başlangıç | Bütün İHA'lar için ortak depot (0,0) | Ortak depot [G §V-A, K4]. Yer (0,0) **bizim seçimimiz**: Gazebo kalkış noktası. Rastgele depot (K4 kuralı, 5 tohum) duyarlılık analizi olarak eklenebilir (test ayarı) |
 | Kapasite (ana koşu) | **Sınırsız** | **Bizim seçimimiz.** Soru, bütün alan tarandığında bitiş süresi. Kapasite sınırı görev bıraktırırsa İHA sayıları karşılaştırılamaz |
-| Kapasite (ek koşu) | 2 İHA: 1200 s ve 1500 s; 4 İHA: 750 s | [G §V-A], D2 tablosu (`params.CAPACITY_SCALABILITY_S`). Tamamlanan görev sayısıyla birlikte raporlanır |
+| Kapasite (ek koşu) | 2 İHA: 1200 s ve 1500 s; 4 İHA: 750 s | 1200 s: [G §V-A, PDF s. 6] ve Fig. 2–3 alt yazıları. **1500 s (2 İHA) ve 750 s (4 İHA): [G Fig. 4 ve Fig. 5 alt yazıları, PDF s. 7] — tam metinden doğrulandı (9 Aralık 2026):** "across 2 to 14 agents in steps of 2 agents with the capacity constraints set to 1500 s, 750 s, 600 s and the remaining to 500 s, respectively". İHA sayısı–kapasite eşlemesi "respectively" sırasından (2→1500, 4→750, 6→600, 8–14→500). Tamamlanan görev sayısıyla birlikte raporlanır |
 | 1 İHA kapasitesi | Makalede yok | Ek koşu yapılmaz. Not: şeritlerin toplam uzunluğu 3206,4 m; hız rampası modeliyle (`motion.ramp_time`) yalnızca şeritleri uçmak 1383,5 s sürer, geçişler hariç. Yani tek İHA 1200 s'ye sığmaz |
 
 **Ölçütler:**
@@ -1545,6 +1545,19 @@ Kayıt: `docs/evidence/flight_2026-12-09/` (run.json, orca_events.csv, report.tx
 - N = 1'de bütün görevler tek İHA'da.
 - Makespan N arttıkça artmamalı. Artarsa, nedeni (amaç fonksiyonu farkı) raporlanır, gizlenmez.
 - Her N'de 107 görevin her biri tam bir İHA'da.
+
+**D7 ek kararlar (kullanıcı, 9 Aralık 2026):**
+- Hocanın sorusu: "İHA'lar daha fazla olursa ne olur?" Bu yüzden 6 İHA eklendi. Yalnızca ortak kalkış (0,0) ve sınırsız kapasiteyle koşuluyor; rastgele kalkış yok.
+- **8 İHA çıkarıldı.** Neden hesap süresi: 2 İHA 65 turda yakınsadı (1124 s, tur başına ~17 s). 6 ve 8 İHA'nın ilk 10 turu ise 19 dakikayı aştı. 107 görev ve sınırsız kapasiteyle her İHA her turda büyük bir demet kuruyor.
+- Ek ölçütler, hepsi kayıtlı atamalardan (koşuyu tekrarlamadan) hesaplanır (`experiments/d7_report.py`):
+  - **Mesaj sayısı** = tur × N × (N − 1). Ağ tam bağlı [G §V]; her turda her İHA her komşusuna bir mesaj bırakır (`network.run_round`).
+  - **Toplam mesaj boyutu.** Mesaj (y, z, s) [Choi 2009 §IV-B]. Bizim ölçü tanımımız: 8 bayt/değer, sıkıştırma ve başlık yok; bir mesaj = 8·2·n_görev + 16·N bayt. Gerçek bir telsiz protokolünün boyutu değildir.
+  - **Hesap süresi:** duvar saati, Python, tek çekirdek. Koşular paralel çalıştığı için makinenin yüküne bağlıdır.
+  - **Yakınlaşma sayısı.** Rotalar hız rampası modeliyle, ortak kalkıştan aynı anda başlatılır; görevini bitiren İHA son noktasında bekler (depoya dönüş dahil değil). Bir çiftin mesafesi 10 m'nin üstündeyken altına inerse 1 sayılır. Ortak kalkıştaki ilk ayrılma sayılmaz. Yatay mesafe kullanılır (Python deneyinde irtifa katmanı yok; en kötü durum).
+- Ek grafik: İHA sayısı – mesaj sayısı (`docs/figures/d7_messages.png`).
+- **Çalıştırma:** koşular paralel ve oturumdan bağımsız çalışır. Her koşunun sonucu bitince hemen kendi dosyasına yazılır (`experiments/results/d7/`).
+  - Bir oturum kesintisinde kaydedilmemiş sonuçlar kaybolmuştu. Bu yüzden 1 ve 2 İHA yeniden koşuluyor.
+  - Yeniden koşunun ilk koşuyla aynı çıkması gerekiyor (1 İHA 1812,6 s / 1 tur; 2 İHA 1075,5 s / 65 tur). CBBA deterministik; bu bir tekrarlanabilirlik kontrolüdür.
 
 ### D8 — Şerit bölme (sonra bu)
 
@@ -1609,7 +1622,15 @@ Katmanlar (önerilen):
 - **Kontrol:** N = 1'de bölmenin makespan'ı kısaltmaması beklenir; yalnızca duruş maliyeti ekler (bölünen şerit başına ≤ 3 s, CBBA sıra değiştirirse daha farklı olabilir). Bu, uygulamanın doğruluk testi olarak kullanılır.
 - Gazebo gösterimi isteğe bağlı: 2 İHA, bölünmüş tek bir 100 m şerit, bekleme kuralıyla.
 
-**Açık kararlar (onay bekliyor):**
+**Kararlar (kullanıcı onayı, 9 Aralık 2026):**
+1. D7 ana koşu sınırsız kapasite; makale kapasiteleri ek koşu. ✅
+2. Bölme alt sınırı 18 m, L_bölme ∈ {∞, 100, 60, 30} m. ✅
+3. Orta noktada 14,5 m'de bekleme kuralı; CCBBA gelecek çalışma. ✅
+4. Ortak kalkış (0,0) + **5 rastgele kalkış noktasıyla duyarlılık analizi.** ✅
+   - Kural K4: sınır kutusunda düzgün dağılım; alan dışı ve engel içi noktalar reddedilir [T23 CoverageProblem.py:69-74].
+   - Tohum sabit ve kayıtlı: tek rastgele dizi, `random.Random(1352323)` (T23'ün tohumu, K4). Beş nokta bu diziden sırayla çekilir; tohum ve noktalar sonuç dosyasına yazılır.
+
+**Önceki açık kararlar (artık onaylı):**
 1. D7 ana koşusunda sınırsız kapasite.
 2. Bölme alt sınırı 18 m ve L_bölme taraması {∞, 100, 60, 30}.
 3. Güvenlik için bekleme kuralı (14,5 m), CCBBA'nın gelecek çalışmaya bırakılması.
