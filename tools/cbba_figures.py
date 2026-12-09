@@ -11,7 +11,9 @@ iki aşamaya bölünerek çalıştırılır (demet oluşturma -> anlık görünt
 Sonuç run_cbba ile karşılaştırılır; farklıysa betik hata verir.
 swarm_core'a dokunmaz.
 
-Çalıştırma:  python -m tools.cbba_figures [--only rounds|map]
+Çalıştırma:  python -m tools.cbba_figures [--only rounds|slide|explain|map]
+  slide: cbba_rounds_8task_sunum.png (tur 1, tur 4, son tur + nihai atama; slayt için)
+  explain: tur tur metin dökümü (docs/sunum_cbba_turlari.md bunun üstüne yazıldı)
 """
 
 import argparse
@@ -50,6 +52,17 @@ def _tr(x, d=2):
 
 
 # ---------- 1) tur tur iz ----------
+def _recording(agent, out, ids):
+    """agent.decide'ı sarar: her (görev, gönderen) için Choi 2009 Tablo I satırı ve eylemi kaydedilir."""
+    original = type(agent).decide.__get__(agent)
+
+    def wrapped(j, k, y_kj, z_kj, s_k):
+        row, action = original(j, k, y_kj, z_kj, s_k)
+        out[ids[j]] = (k, row, action)
+        return row, action
+    return wrapped
+
+
 def trace_rounds(scenario=SCENARIO, task_ids=FLIGHT_TASKS, starts=FLIGHT_STARTS, capacity_s=CAPACITY_D1_S):
     """Döner: {"ids", "rounds": [{"bundle", "bids", "after_z", "conflicts", "converged"}], "final"}."""
     tasks = [t for t in load_tasks(scenario) if t.task_id in set(task_ids)]   # veri seti sırası (plan_cbba gibi)
@@ -67,11 +80,18 @@ def trace_rounds(scenario=SCENARIO, task_ids=FLIGHT_TASKS, starts=FLIGHT_STARTS,
         bids = {a.id: {ids[j]: a.y[j] for j in a.bundle} for a in agents}
         pool = [a.message() for a in agents]                      # 2. aşama: mesaj + uzlaşma
         inbox = [{k: pool[k] for k in network.neighbours(graph, i)} for i in range(len(agents))]
+        rules = {a.id: {} for a in agents}
+        for a in agents:                                          # Tablo I satırı: decide() örnek düzeyinde sarılır
+            a.decide = _recording(a, rules[a.id], ids)
         conv = [a.update_task(inbox[i]) for i, a in enumerate(agents)]
+        for a in agents:
+            del a.decide                                          # sınıf yöntemine geri dön
         after_z = {a.id: {ids[j]: (None if a.z[j] == NONE else a.z[j]) for j in range(len(ids))} for a in agents}
         claimed = [tid for tid in ids if sum(tid in b for b in bundle.values()) > 1]
+        released = {a.id: [t for t in bundle[a.id] if t not in [ids[j] for j in a.bundle]] for a in agents}
         rounds.append({"bundle": bundle, "bids": bids, "after_z": after_z, "conflicts": claimed,
-                       "converged": sum(conv)})
+                       "converged": sum(conv), "rules": rules, "released": released,
+                       "bundle_after": {a.id: [ids[j] for j in a.bundle] for a in agents}})
         if sum(conv) == len(agents):
             break
     final = {a.id: [ids[j] for j in a.path] for a in agents}
@@ -82,7 +102,8 @@ def trace_rounds(scenario=SCENARIO, task_ids=FLIGHT_TASKS, starts=FLIGHT_STARTS,
             "costs": {u - 1: c for u, c in ref.route_costs.items()}}
 
 
-def plot_rounds(tr, path):
+def plot_rounds(tr, path, show=None, fs=1.0, compact=False):
+    """show: gösterilecek tur numaraları (None = hepsi). fs: yazı büyütme. compact: slayt sürümü."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -92,33 +113,43 @@ def plot_rounds(tr, path):
     n_agents = len(tr["final"])
     rows = []                                                     # (etiket, tür, veri)
     for k, r in enumerate(rounds, 1):
+        if show is not None and k not in show:
+            continue
         for a in range(n_agents):
             rows.append((f"Tur {k} · İHA-{a + 1} teklifi", "bid", (k, a)))
         rows.append((f"Tur {k} · uzlaşma sonrası", "win", k))
     rows.append(("Nihai atama (sıra)", "final", None))
 
-    cw, rh, left, top = 1.0, 0.42, 3.3, 1.2
-    width = left + cw * len(ids) + 1.9
-    height = top + rh * len(rows) + 1.0
-    fig = plt.figure(figsize=(width * 0.92, height * 0.92), dpi=150)
+    cw, rh, left, top = 1.0 * fs, 0.42 * fs, 3.3 * fs, 1.2 * fs
+    width = left + cw * len(ids) + 1.9 * fs
+    height = top + rh * len(rows) + 1.0 * fs
+    zoom = 1.6 if compact else 1.0                                # slayt: aynı yerleşim, yazı oransal 1,6 kat
+    fig = plt.figure(figsize=(width * 0.92 / fs / zoom, height * 0.92 / fs / zoom), dpi=150 * zoom)
     ax = fig.add_axes([0, 0, 1, 1])
     ax.set_xlim(0, width)
     ax.set_ylim(height, 0)
     ax.axis("off")
 
-    ax.text(0.2, 0.35, "CBBA karar süreci — 8 görevlik uçuş örneği (corrected, kalkış (0,0) ve (0,3), "
-            f"kapasite {CAPACITY_D1_S:.0f} s)", fontsize=11, color=INK, weight="bold", va="center")
-    ax.text(0.2, 0.75, "Teklif satırı: İHA'nın o turda demetine aldığı görevler ve teklifi (marjinal puan). "
-            "Uzlaşma satırı: hücrenin solu İHA-1'in, sağı İHA-2'nin bildiği kazanan; boş = kazanan yok. "
-            "Kırmızı çerçeve: iki İHA aynı görevi istedi (çakışma).", fontsize=7, color=INK2, va="center")
+    if compact:
+        shown = [k for k in range(1, len(rounds) + 1) if show is None or k in show]
+        ax.text(0.2, 0.35 * fs, f"CBBA nasıl karar veriyor? 8 görev, 2 İHA — tur {', '.join(map(str, shown))} "
+                f"(toplam {len(rounds)} tur)", fontsize=11, color=INK, weight="bold", va="center")
+        ax.text(0.2, 0.75 * fs, "Renkli kutu = teklif. Uzlaşma: sol yarı İHA-1'in, sağ yarı İHA-2'nin bildiği "
+                "kazanan; boş = bilinmiyor. Kırmızı çerçeve = çakışma.", fontsize=7, color=INK2, va="center")
+    else:
+        ax.text(0.2, 0.35, "CBBA karar süreci — 8 görevlik uçuş örneği (corrected, kalkış (0,0) ve (0,3), "
+                f"kapasite {CAPACITY_D1_S:.0f} s)", fontsize=11, color=INK, weight="bold", va="center")
+        ax.text(0.2, 0.75, "Teklif satırı: İHA'nın o turda demetine aldığı görevler ve teklifi (marjinal puan). "
+                "Uzlaşma satırı: hücrenin solu İHA-1'in, sağı İHA-2'nin bildiği kazanan; boş = kazanan yok. "
+                "Kırmızı çerçeve: iki İHA aynı görevi istedi (çakışma).", fontsize=7, color=INK2, va="center")
     for c, tid in enumerate(ids):
         ax.text(left + cw * (c + 0.5), top - 0.12, f"Görev {tid}", ha="center", va="bottom", fontsize=8, color=INK)
     ax.text(left + cw * len(ids) + 0.95, top - 0.12, "Çakışma", ha="center", va="bottom", fontsize=8, color=INK)
 
     for i, (label, kind, data) in enumerate(rows):
         y = top + rh * i
-        if kind == "bid" and data[1] == 0 and data[0] > 1:
-            ax.plot([0.15, width - 0.15], [y, y], color=INK2, lw=0.6)
+        if kind == "bid" and data[1] == 0 and i > 0:
+            ax.plot([0.15, width - 0.15], [y - 0.01 * fs, y - 0.01 * fs], color=INK2, lw=0.6)
         ax.text(left - 0.12, y + rh / 2, label, ha="right", va="center", fontsize=7.5,
                 color=INK, weight="bold" if kind == "final" else "normal")
         for c, tid in enumerate(ids):
@@ -127,11 +158,11 @@ def plot_rounds(tr, path):
                 k, a = data
                 r = rounds[k - 1]
                 if tid in r["bundle"][a]:
-                    ax.add_patch(Rectangle((x + 0.04, y + 0.04), cw - 0.08, rh - 0.08, color=UAV_COLORS[a], lw=0))
+                    ax.add_patch(Rectangle((x + 0.04 * fs, y + 0.04 * fs), cw - 0.08 * fs, rh - 0.08 * fs, color=UAV_COLORS[a], lw=0))
                     ax.text(x + cw / 2, y + rh / 2, _tr(r["bids"][a][tid], 3), ha="center", va="center",
                             fontsize=7, color="white", weight="bold")
                 else:
-                    ax.add_patch(Rectangle((x + 0.04, y + 0.04), cw - 0.08, rh - 0.08, color=EMPTY, lw=0))
+                    ax.add_patch(Rectangle((x + 0.04 * fs, y + 0.04 * fs), cw - 0.08 * fs, rh - 0.08 * fs, color=EMPTY, lw=0))
                 if a == 0 and tid in r["conflicts"]:
                     ax.add_patch(Rectangle((x + 0.02, y + 0.02), cw - 0.04, rh * n_agents - 0.04, fill=False,
                                            ec=CONFLICT, lw=1.6))
@@ -146,9 +177,11 @@ def plot_rounds(tr, path):
                 owner = next(a for a, p in tr["final"].items() if tid in p)
                 pos = tr["final"][owner].index(tid) + 1
                 rev = tr["reversed"][owner][pos - 1]
-                ax.add_patch(Rectangle((x + 0.04, y + 0.04), cw - 0.08, rh - 0.08, color=UAV_COLORS[owner], lw=0))
-                ax.text(x + cw / 2, y + rh / 2, f"İHA-{owner + 1} · {pos}." + (" ters" if rev else ""),
-                        ha="center", va="center", fontsize=6.5, color="white", weight="bold")
+                ax.add_patch(Rectangle((x + 0.04 * fs, y + 0.04 * fs), cw - 0.08 * fs, rh - 0.08 * fs, color=UAV_COLORS[owner], lw=0))
+                label = (f"{pos}. sıra" + ("\nters" if rev else "")) if compact else \
+                    (f"İHA-{owner + 1} · {pos}." + (" ters" if rev else ""))   # slaytta İHA'yı renk gösterir
+                ax.text(x + cw / 2, y + rh / 2, label, ha="center", va="center", fontsize=6 if compact else 6.5,
+                        color="white", weight="bold", linespacing=0.9)
         xr = left + cw * len(ids) + 0.95
         if kind == "bid" and data[1] == 0:
             n_c = len(rounds[data[0] - 1]["conflicts"])
@@ -159,14 +192,16 @@ def plot_rounds(tr, path):
             ax.text(xr, y + rh / 2, f"yakınsayan {conv}/{n_agents}", ha="center", va="center", fontsize=6.5,
                     color=INK2)
 
-    yb = top + rh * len(rows) + 0.45
+    yb = top + rh * len(rows) + 0.45 * fs
     costs = ", ".join(f"İHA-{a + 1}: {_tr(c, 1)} s" for a, c in sorted(tr["costs"].items()))
-    ax.text(0.2, yb, f"{len(rounds)} turda yakınsadı. Rota süreleri (depoya dönüş dahil): {costs}. "
-            "Değerler swarm_core'un çıktısından; 'ters' = şerit veri setinin tersine uçulur.",
-            fontsize=7.5, color=INK2, va="center")
+    foot = (f"{len(rounds)} turda uzlaştı. Rota süreleri: {costs}. 'ters' = şerit tersine uçulur." if compact else
+            f"{len(rounds)} turda yakınsadı. Rota süreleri (depoya dönüş dahil): {costs}. "
+            "Değerler swarm_core'un çıktısından; 'ters' = şerit veri setinin tersine uçulur.")
+    ax.text(0.2, yb, foot, fontsize=7.5, color=INK2, va="center")
     for a in range(n_agents):
-        ax.add_patch(Rectangle((width - 3.2 + a * 1.5, yb - 0.13), 0.25, 0.26, color=UAV_COLORS[a], lw=0))
-        ax.text(width - 2.9 + a * 1.5, yb, f"İHA-{a + 1}", fontsize=7.5, color=INK, va="center")
+        ax.add_patch(Rectangle((width - 3.2 * fs + a * 1.5 * fs, yb - 0.13 * fs), 0.25 * fs, 0.26 * fs,
+                               color=UAV_COLORS[a], lw=0))
+        ax.text(width - 2.9 * fs + a * 1.5 * fs, yb, f"İHA-{a + 1}", fontsize=7.5, color=INK, va="center")
     path.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(path, facecolor="white")
     plt.close(fig)
@@ -213,15 +248,45 @@ def plot_map(results_path, path, scenario=SCENARIO, n_uav=2):
     plt.close(fig)
 
 
+SLIDE_ROUNDS = (1, 4)       # sunum sürümü: tur 1, tur 4 ve son tur (kullanıcı isteği)
+
+
+def explain(tr):
+    """Her tur için metin dökümü: teklifler, Tablo I satırları, bırakılan görevler (belge bunun üstüne yazılır)."""
+    L = []
+    for k, r in enumerate(tr["rounds"], 1):
+        L.append(f"--- Tur {k} (cakisma {len(r['conflicts'])}: {r['conflicts']}, yakinsayan {r['converged']})")
+        for a in sorted(r["bundle"]):
+            bids = ", ".join(f"{t}:{r['bids'][a][t]:.3f}" for t in r["bundle"][a])
+            L.append(f"  IHA-{a + 1} demet (eklenme sirasi) [{bids}]")
+        for a in sorted(r["rules"]):
+            by_row = {}
+            for t, (snd, row, action) in r["rules"][a].items():
+                by_row.setdefault((row, action), []).append(t)
+            rows = "; ".join(f"satir {row} {act}: {ts}" for (row, act), ts in sorted(by_row.items()))
+            L.append(f"  IHA-{a + 1} uzlasma (Tablo I): {rows}")
+            L.append(f"  IHA-{a + 1} birakilan: {r['released'][a]} -> demet {r['bundle_after'][a]}; "
+                     f"bildigi kazananlar {{{', '.join(f'{t}: ' + ('-' if w is None else f'IHA-{w + 1}') for t, w in r['after_z'][a].items())}}}")
+    L.append(f"Nihai: " + "; ".join(f"IHA-{a + 1} {p}" for a, p in sorted(tr["final"].items())))
+    return "\n".join(L)
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description="CBBA karar sureci sekilleri")
-    p.add_argument("--only", choices=("rounds", "map"))
+    p.add_argument("--only", choices=("rounds", "slide", "explain", "map"))
     args = p.parse_args(argv)
-    if args.only in (None, "rounds"):
+    if args.only in (None, "rounds", "slide", "explain"):
         tr = trace_rounds()
-        out = FIG_DIR / "cbba_rounds_8task.png"
-        plot_rounds(tr, out)
-        print(f"{len(tr['rounds'])} tur, nihai atama {tr['final']} -> {out}")
+        if args.only in (None, "rounds"):
+            out = FIG_DIR / "cbba_rounds_8task.png"
+            plot_rounds(tr, out)
+            print(f"{len(tr['rounds'])} tur, nihai atama {tr['final']} -> {out}")
+        if args.only in (None, "slide"):
+            out = FIG_DIR / "cbba_rounds_8task_sunum.png"
+            plot_rounds(tr, out, show=SLIDE_ROUNDS + (len(tr["rounds"]),), fs=1.0, compact=True)
+            print(f"sunum surumu (tur {SLIDE_ROUNDS + (len(tr['rounds']),)}) -> {out}")
+        if args.only in (None, "explain"):
+            print(explain(tr))
     if args.only in (None, "map"):
         if not D7_RESULTS.exists():
             print(f"{D7_RESULTS} yok: D7 bitince 'python -m tools.cbba_figures --only map' calistirin")
