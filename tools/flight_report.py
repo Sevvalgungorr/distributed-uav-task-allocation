@@ -61,6 +61,7 @@ CRUISE_TOL_M = 0.3           # eski kayıtta görev aşaması: İHA uçuş irtif
 CLOSE_TOL_M = 0.05           # görev başı aralığına göre tolerans (ölçüm gürültüsü)
 GROUND_WINDOW_S = 2.0        # arm'dan önceki bu süre: yerdeki başlangıç konumu (fly_multi "ground" ile aynı fikir)
 DEPTH_BANDS_M = (0.10, 0.25)  # engele giriş derinliği bantları ("kenarda" = ~0: şeritler engel kenarında)
+TRACK_BIG_DEV_M = 1.0       # ORCA dahil takip hatasında 'belirgin sapma' aralığı için eşik (yalnızca raporlama)
 AFTER_ORCA_S = 15.0          # ORCA bittikten sonra rotaya dönüş süresi; takip hatasından dışlanır
 GRID_DT_S = 0.1              # iki İHA mesafesi için ortak zaman adımı (uçuş döngüsü 10 Hz)
 PATH_MIN_STEP_M = 0.25       # yol uzunluğunda konum gürültüsünü bastırmak için en kısa adım
@@ -199,12 +200,20 @@ def analyse(info, tracks, events):
         if orca:
             mask &= ~in_intervals(t, orca.get(u, []), AFTER_ORCA_S)
         d = dev[mask]
+        # A6.4 (9 Aralık 2026): ORCA aralıkları ve sonrası DAHİL takip hatası da verilir (kaçınma sapması görünsün)
+        mask_all = cruise & (t - t0 >= excl0)
+        d_all, t_all = dev[mask_all], t[mask_all]
+        far = t_all[d_all > TRACK_BIG_DEV_M]
         res["uav"][u] = {
             "flight_s": tr["t_disarm"] - tr["t_arm"], "max_alt_m": float(tr["alt"].max()),
             "flown": penetration(x, y, obst), "planned": penetration(rx, ry, obst),
             "flown_len_m": path_length(x[cruise], y[cruise]), "planned_len_m": cbba_assign.route_length(routes[u]),
             "track": {"n": int(mask.sum()), "mean": float(d.mean()), "p95": float(np.percentile(d, 95)),
                       "max": float(d.max())} if len(d) else None,
+            "track_all": {"n": int(mask_all.sum()), "mean": float(d_all.mean()), "p95": float(np.percentile(d_all, 95)),
+                          "max": float(d_all.max()), "t_max": float(t_all[np.argmax(d_all)] - t0),
+                          "big": (float(far[0] - t0), float(far[-1] - t0)) if len(far) else None}
+            if len(d_all) else None,
             "orca": orca.get(u, []) if orca else None}
     # iki İHA arası mesafe, ortak zaman ızgarasında
     a, b = tracks[1], tracks[2]
@@ -268,6 +277,11 @@ def fmt_report(res, info, sources):
             tk = r["track"]
             L.append(f"  takip hatasi (ORCA ve sonrasi haric, {tk['n']} olcum): ort {tk['mean']:.2f}, %95 {tk['p95']:.2f}, "
                      f"en buyuk {tk['max']:.2f} m")
+        if r.get("track_all") and r["orca"]:
+            ta = r["track_all"]
+            big = (f"; >{TRACK_BIG_DEV_M:.0f} m sapma {ta['big'][0]:.1f}-{ta['big'][1]:.1f}. s arasinda" if ta["big"] else "")
+            L.append(f"  takip hatasi (ORCA DAHIL, {ta['n']} olcum): ort {ta['mean']:.2f}, %95 {ta['p95']:.2f}, "
+                     f"en buyuk {ta['max']:.2f} m ({ta['t_max']:.1f}. s){big}")
         if r["orca"] is not None:
             tot = sum(b - a for a, b in r["orca"])
             spans = ", ".join(f"{a - res['t0']:.1f}-{b - res['t0']:.1f} s" for a, b in r["orca"])

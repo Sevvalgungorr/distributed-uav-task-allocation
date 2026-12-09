@@ -1,0 +1,29 @@
+Ucus raporu (cbba, mod corrected, senaryo /home/sevval/suruiha/scenarios/AC10_0000.json)
+  kayit 1: /home/sevval/PX4-Autopilot/build/px4_sitl_default/rootfs/0/fs/log/2026-12-09/08_37_18.ulg (sha256 da1e715c2ba0)
+  kayit 2: /home/sevval/PX4-Autopilot/build/px4_sitl_default/rootfs/1/fs/log/2026-12-09/08_37_59.ulg (sha256 1649022f744c)
+  engel guvenlik payi (ucus): 0.92 m disa buyutme; kalkis noktalari {1: (0.0, 0.0), 2: (0.0, 3.0)}
+  ORCA kaydi: VAR (orca_events.csv)
+
+IHA-1: ucus 183 s, en yuksek irtifa 2.58 m
+  planlanan rota  gercek engele giris: >0,10 m 0.00 m yol, >0,25 m 0.00 m, en derin 0.00 m, engeller []
+  ucus            gercek engele giris: >0,10 m 1.88 m yol, >0,25 m 0.69 m, en derin 0.41 m, engeller [3]
+  yol uzunlugu: planlanan 321.4 m, ucus irtifasinda uculan 337.2 m
+  takip hatasi (ORCA ve sonrasi haric, 18306 olcum): ort 0.12, %95 0.41, en buyuk 0.52 m
+  takip hatasi (ORCA DAHIL, 20613 olcum): ort 0.22, %95 0.42, en buyuk 5.23 m (17.9. s); >1 m sapma 16.1-20.0. s arasinda
+  ORCA: 1 kez, toplam 3.5 s (15.2-18.7 s)
+
+IHA-2: ucus 189 s, en yuksek irtifa 7.54 m
+  planlanan rota  gercek engele giris: >0,10 m 0.00 m yol, >0,25 m 0.00 m, en derin 0.00 m, engeller []
+  ucus            gercek engele giris: >0,10 m 3.29 m yol, >0,25 m 1.40 m, en derin 0.52 m, engeller [4, 9]
+  yol uzunlugu: planlanan 174.9 m, ucus irtifasinda uculan 182.6 m
+  takip hatasi (ORCA ve sonrasi haric, 18159 olcum): ort 0.08, %95 0.27, en buyuk 0.52 m
+  takip hatasi (ORCA DAHIL, 20244 olcum): ort 0.29, %95 2.16, en buyuk 4.00 m (17.9. s); >1 m sapma 16.2-29.8. s arasinda
+  ORCA: 1 kez, toplam 1.7 s (15.2-16.9 s)
+
+Iki IHA arasi mesafe (gorev asamasi 15.2-175.3. s, kaynak: mission_start olayi):
+  Kalkis asamasi (bilgi, esik uygulanmaz): yatay aralik 2.99-3.06 m
+  Inis asamasi (bilgi, esik uygulanmaz): yatay aralik 98.70-98.91 m
+  Gorev asamasi: GUVENLI: baslangic 3B 5.66 m; 1.6. s'de 10 m'yi geciyor; o ana kadar en kisa 5.66 m, sonra en kisa 10.47 m (10 m alti 0.0 s) (sureler gorev basindan)
+
+Sekiller: /home/sevval/suruiha/docs/figures/flight_2026-12-09_top.png
+          /home/sevval/suruiha/docs/figures/flight_2026-12-09_distance.png

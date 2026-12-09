@@ -1,0 +1,50 @@
+{
+  "scenario": "/home/sevval/suruiha/scenarios/AC10_0000.json",
+  "source": "cbba",
+  "mode": "corrected",
+  "assignment": {
+    "1": [
+      25,
+      44,
+      43,
+      41
+    ],
+    "2": [
+      1,
+      2,
+      4,
+      3
+    ]
+  },
+  "reversed": {
+    "1": [
+      false,
+      false,
+      false,
+      false
+    ],
+    "2": [
+      true,
+      true,
+      false,
+      false
+    ]
+  },
+  "start": {
+    "1": [
+      0.0,
+      0.0
+    ],
+    "2": [
+      0.0,
+      3.0
+    ]
+  },
+  "alt_offset_m": {
+    "1": 0.0,
+    "2": 5.0
+  },
+  "obstacle_inflate_m": 0.92,
+  "avoid": true,
+  "start_spacing_m": 3.0
+}
