@@ -855,6 +855,8 @@ A0 harita / Gazebo işaretçileri      → aynı kod; panelde "CBBA"
 | D4 | Paket kaybı | D1 koşulları + K7 | Makalede yok (katkı) |
 | D5 | İHA arızası, yeniden atama, lider kaybı | D1/D2 + olaylar (K8, K16) | Makalede yok (katkı) |
 | D6 | Gazebo gösterimi | AC10_0000, 5 İHA × 600 s | Makalede yok |
+| D7 | İHA sayısı – bitiş süresi (makespan) | AC10_0000, 1/2/4 İHA, corrected; ayrıntı: "D7 ve D8" bölümü | Makalede yok — **bizim genişletmemiz** |
+| D8 | Şerit bölme (hocanın önerisi) | D7 koşulları, bölme açık/kapalı; ayrıntı: "D7 ve D8" bölümü | Makalede yok — **bizim genişletmemiz**; ilgili: Whitten vd. 2011 (CCBBA) |
 
 ## C8. "MAKALEDE YOK" maddeleri — kararlar ve trajallocpy karşılaştırması
 
@@ -1503,3 +1505,113 @@ Kayıt: `docs/evidence/flight_2026-12-09/` (run.json, orca_events.csv, report.tx
 (Raporda süreler arm'dan itibaren; görev arm'dan 15,2 s sonra başlıyor.)
 - **Videodaki gözlem doğrulandı.** ORCA İHA-2'yi (0; 6,3)'e itti. ORCA bitince `fly_to` sıradaki noktaya, geçiş yolunun (41, 35) köşesine, **bulunduğu yerden düz** gidiyor. Kesikli rota ise (0,3)'ten çizilmiş. İki doğru köşeye kadar birleşmiyor, en büyük fark 4,0 m. Sapma 1 m'nin altına görev başından 14,6 s sonra iniyor.
 - Sınırlılık: ORCA sonrası rotaya dönüş "sıradaki noktaya düz" yapılıyor, planlanan doğruya geri dönülmüyor. Geçiş yolunda bu düz gidiş büyütülmüş engellere göre kontrol edilmiyor. Bu uçuşta engele yaklaşılmadı (çapraz bacak açık alanda).
+
+## D7 ve D8 — İHA sayısı–bitiş süresi deneyi ve şerit bölme (PLAN, 9 Aralık 2026; kod yok)
+
+> **Bizim genişletmemiz.** İki deney de Grøntved vd. 2023'te yok. Hareket modeli, puan ve CBBA makaledeki gibi kalır (C3, C4); yeni olan deney tasarımı ve şerit bölme. Sıra: **önce D7, sonra D8** (kullanıcı kararı). Bu bölüm onaylanmadan kod yazılmaz (§14.1).
+
+**İlgili literatür:**
+- Whitten, A. K., Choi, H.-L., Johnson, L. B., How, J. P. (2011). Decentralized task allocation with coupled constraints in complex missions. *Proceedings of the 2011 American Control Conference*, 1642–1649. DOI 10.1109/ACC.2011.5990917.
+  - Künye Crossref kaydından doğrulandı (9 Aralık 2026). Tam metin henüz okunmadı.
+  - Bildiğimiz kadarıyla (tam metinden doğrulanacak): CBBA'yı görevler arası bağlı kısıtlarla (ör. iki görevin birlikte ya da belli bir zaman sırasıyla yapılması) genişleten CCBBA'yı tanıtıyor.
+  - D8'deki "ortada kafa kafaya gelme" bu tür bir bağlı kısıttır. İlk sürümde CCBBA uygulanmayacak; daha basit bir zaman ayrımı kullanılacak (aşağıda).
+
+### D7 — İHA sayısı ve bitiş süresi (önce bu)
+
+**Soru:** AC10_0000 aynı CBBA ile 1, 2 ve 4 İHA'ya dağıtılınca en uzun rota süresi (makespan) nasıl değişiyor?
+
+| Ayar | Değer | Kaynak / gerekçe |
+|---|---|---|
+| Ortam | AC10_0000 (107 görev, 10 engel) | Veri seti (§12). Gazebo uçuşlarıyla aynı ortam |
+| İHA sayısı | 1, 2, 4 | Kullanıcı kararı |
+| Mod | `corrected` | K14: projenin kendi deneyleri |
+| Hareket modeli, λ, ω | v_max 3 m/s, a_max 1 m/s², λ 0,95, ω 15 | [G §V], C4 |
+| Başlangıç | Bütün İHA'lar için ortak depot (0,0) | Ortak depot [G §V-A, K4]. Yer (0,0) **bizim seçimimiz**: Gazebo kalkış noktası. Rastgele depot (K4 kuralı, 5 tohum) duyarlılık analizi olarak eklenebilir (test ayarı) |
+| Kapasite (ana koşu) | **Sınırsız** | **Bizim seçimimiz.** Soru, bütün alan tarandığında bitiş süresi. Kapasite sınırı görev bıraktırırsa İHA sayıları karşılaştırılamaz |
+| Kapasite (ek koşu) | 2 İHA: 1200 s ve 1500 s; 4 İHA: 750 s | [G §V-A], D2 tablosu (`params.CAPACITY_SCALABILITY_S`). Tamamlanan görev sayısıyla birlikte raporlanır |
+| 1 İHA kapasitesi | Makalede yok | Ek koşu yapılmaz. Not: şeritlerin toplam uzunluğu 3206,4 m; hız rampası modeliyle (`motion.ramp_time`) yalnızca şeritleri uçmak 1383,5 s sürer, geçişler hariç. Yani tek İHA 1200 s'ye sığmaz |
+
+**Ölçütler:**
+- **Makespan:** en uzun İHA rota süresi. Tanım D2'deki "en uzun İHA süresi" ile aynı [G Fig. 4]; depoya dönüşün dahil olup olmadığı D2'deki tanımdan alınır.
+- Toplam uçuş süresi (bütün İHA'lar).
+- İHA başına görev sayısı ve süresi (denge).
+- Hızlanma T₁/T_N ve verim T₁/(N·T_N).
+- Tamamlanan görev sayısı (ek koşuda).
+- CBBA tur ve mesaj sayısı (D3 gibi).
+
+**Not:** CBBA makespan'ı en aza indirmiyor; zamana göre indirimli toplam ödülü en büyütüyor (C3). Makespan bir sonuç ölçütü, amaç fonksiyonu değil. Tezde böyle yazılacak.
+
+**Beklenen kontroller (test):**
+- N = 1'de bütün görevler tek İHA'da.
+- Makespan N arttıkça artmamalı. Artarsa, nedeni (amaç fonksiyonu farkı) raporlanır, gizlenmez.
+- Her N'de 107 görevin her biri tam bir İHA'da.
+
+### D8 — Şerit bölme (sonra bu)
+
+**Fikir (hocanın önerisi):** Uzun bir şeridi iki İHA birlikte tarayabilir mi?
+- Şerit ortadan ikiye bölünür ve iki ayrı yörünge görevi olur.
+- İki yarının birleşimi asıl şeridin kendisi; tarama alanı değişmez, boşluk ya da üst üste binme yok.
+- Giriş yönünü CBBA seçer: her yarı, diğer yörünge görevleri gibi iki yönde de değerlendirilir (corrected modda her ekleme yeri ve her yön, K14). Bu yüzden bir İHA baştan, diğeri sondan girebilir; ayrıca kod yazmaya gerek yok.
+- İki yarı aynı İHA'ya da düşebilir. O zaman şerit ortada bir duruşla uçulur; maliyet bir ek rampa, v_max/a_max = 3 s.
+
+**Bölme kuralı (öneri):**
+1. **Alt sınır (hareket modelinden): L ≥ 2·v_max²/a_max = 18 m.**
+   - Her yarı en az v_max²/a_max = 9 m olmalı. Bu, hız rampası modelinde İHA'nın 3 m/s'ye çıkıp yeniden durabildiği mesafe [G §V].
+   - Daha kısa yarıda İHA hiç tam hıza çıkamaz; bölme yalnızca duruş maliyeti ekler.
+   - AC10'da 62 şerit bu sınırı geçiyor.
+2. **Eşik L_bölme, deney değişkeni (bizim genişletmemiz):**
+
+   | L_bölme | AC10'da bölünen şerit sayısı | Açıklama |
+   |---|---|---|
+   | ∞ | 0 | Kapalı (D7 ile aynı) |
+   | 100 m | 9 | Yalnızca alanı boydan boya geçen şeritler |
+   | 60 m | 17 | |
+   | 30 m | 30 | |
+
+   - Bu eşiklerin akademik kaynağı yok. Uzunluk dağılımından seçildi (ortanca 22,5 m, en uzun 100 m). Deney sonucu hangi eşiğin işe yaradığını gösterecek.
+   - Hepsi 1. maddedeki 18 m alt sınırının üstünde.
+3. Bölme yalnızca bir kez yapılır (ikiye). Üç ve daha çok parça ilk sürümde yok.
+
+**Ortada kafa kafaya gelme: güvenlik.** İki yarı farklı İHA'lara düşerse dört durum var:
+
+| Giriş | Ne olur | Risk |
+|---|---|---|
+| İkisi de dış uçlardan (ortada buluşur) | İki İHA da ortadaki aynı noktaya gider | **Yüksek:** aynı hedef nokta |
+| İkisi de ortadan (dışa doğru) | Ortadan ayrılırlar | Yalnızca ikisi aynı anda ortadaysa |
+| Aynı yönde (arka arkaya) | Biri diğerinin bitirdiği noktadan başlar | Zaman örtüşürse |
+| Zamanları örtüşmüyor | Biri bitirip uzaklaştıktan sonra diğeri gelir | Yok |
+
+Katmanlar (önerilen):
+1. **Uçuş öncesi çakışma kontrolü (deterministik).**
+   - Hareket modeliyle her İHA'nın orta noktaya D_güv = `SIM_MIN_SEPARATION_M` = 10 m'den yakın olduğu zaman aralığı hesaplanır.
+   - Farklı İHA'ların aralıkları örtüşüyorsa "çakışma" sayılır.
+   - Mevcut `separation.check_phases` bütün rotalarda bunu zaten yakalar; D8 ayrıca orta nokta çakışmalarının sayısını raporlar.
+2. **Zaman ayrımı: bekleme (önerilen çözüm).**
+   - Orta noktaya geç varacak İHA, orta noktaya D_güv + d_dur = 10 + 4,5 = **14,5 m** kala, kendi şeridi üzerinde bekler (Hold).
+   - Diğer İHA 10 m bölgesinden çıkınca devam eder.
+   - d_dur = v_max²/(2·a_max) = 4,5 m, durma mesafesi [G §V hareket modeli]. Bekleme noktası, İHA'nın tam hızdan durup 10 m bölgesinin dışında kalabileceği yer.
+   - Bekleme süresi o İHA'nın rota süresine ve makespan'a eklenir. CBBA puanı beklemeyi bilmez; bu fark raporlanır.
+3. **İrtifa farkı tek başına yetmez.**
+   - Mevcut 5 m fark (`SIM_ALT_STEP_M`) ile orta noktada 3B mesafe 5 m, yani 10 m eşiğinin altında.
+   - ORCA'nın iki İHA'yı yok sayması için dz ≥ 2·5,5 = 11 m gerekir. 4 İHA'da bu 0–33 m arası katmanlar demek; seçilmedi.
+   - İrtifa farkı ek katman olarak kalır.
+4. **ORCA son güvenlik katmanı, çözüm değil.**
+   - Hedef nokta ortak olduğunda ORCA iki İHA'yı en az yatay 9,8 m'de tutar (dz 5 m). Bu yüzden hedefe varamayan İHA kilitlenebilir.
+   - Ayrıca hedefe son 0,5 m'de konum komutu gönderiliyor ve bu komut ORCA'dan geçmiyor (A6.2 sınırlılığı).
+   - Kafa kafaya simetri kırma (`AVOID_SYMMETRY_BREAK_RAD`) var. Engel kısıtı (A6.4) da var; şeritler engel kenarında olduğu için önemli.
+5. **İleride: CCBBA (Whitten vd. 2011).**
+   - İki yarı arasına "aynı anda orta bölgede olmama" kısıtı CBBA'nın içinde verilir. Böylece çakışma atama sırasında önlenir, sonradan bekletilmez.
+   - İlk sürümde yok; tezde gelecek çalışma olarak yazılır.
+
+**Deney tasarımı:**
+- D7 koşulları (AC10_0000, 1/2/4 İHA, sınırsız kapasite, corrected), L_bölme ∈ {∞, 100, 60, 30} m.
+- Ölçütler: D7'dekiler, ayrıca orta nokta çakışma sayısı, toplam bekleme süresi, iki yarısı farklı İHA'lara düşen şerit sayısı, bölünen şeritlerin kaçının ikiden fazla İHA'da tarandığı (her zaman 0 olmalı).
+- **Kontrol:** N = 1'de bölmenin makespan'ı kısaltmaması beklenir; yalnızca duruş maliyeti ekler (bölünen şerit başına ≤ 3 s, CBBA sıra değiştirirse daha farklı olabilir). Bu, uygulamanın doğruluk testi olarak kullanılır.
+- Gazebo gösterimi isteğe bağlı: 2 İHA, bölünmüş tek bir 100 m şerit, bekleme kuralıyla.
+
+**Açık kararlar (onay bekliyor):**
+1. D7 ana koşusunda sınırsız kapasite.
+2. Bölme alt sınırı 18 m ve L_bölme taraması {∞, 100, 60, 30}.
+3. Güvenlik için bekleme kuralı (14,5 m), CCBBA'nın gelecek çalışmaya bırakılması.
+4. Depot (0,0) ve rastgele depot duyarlılık analizinin yapılıp yapılmayacağı.
+
