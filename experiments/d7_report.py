@@ -13,7 +13,7 @@ Ek ölçütler (kullanıcı isteği, 9 Aralık 2026) — koşuları YENİDEN ÇA
   10 m'nin altına inmesi. Ortak kalkıştaki ilk ayrılma (başlangıçta mesafe 0) sayılmaz (check_phases kuralı).
   Yatay mesafe (irtifa farkı yok): Python deneyinde irtifa katmanı yok; en kötü durum.
 
-Çalıştırma:  python -m experiments.d7_report   (docs/evidence/d7/results*.json -> results.md + şekiller)
+Çalıştırma:  python -m experiments.d7_report   (experiments/results/d7/runs/*.json -> docs/evidence/d7/results.md + şekiller)
 """
 
 import json
@@ -81,12 +81,32 @@ def enrich(res, scenario):
     return res
 
 
-def merge(base, *extra):
-    """Ek koşuların (6, 8 İHA) ana koşu satırlarını tabana ekler; İHA sayısına göre sıralar."""
-    out = dict(base)
-    out["main"] = sorted(base["main"] + [r for e in extra for r in e["main"]], key=lambda r: r["n_uav"])
-    out["counts"] = sorted({r["n_uav"] for r in out["main"]})
-    out["extra_commits"] = [e.get("git_commit") for e in extra]
+# Kesintiden önceki ilk koşunun kayıttaki değerleri (9 Aralık 2026, sonuç dosyası kaybolmuştu): tekrarlanabilirlik
+REFERENCE_FIRST_RUN = {1: (1812.6, 1), 2: (1075.5, 65)}   # İHA -> (makespan s, tur)
+
+
+def load_runs(runs_dir, meta_path):
+    """experiments/results/d7/runs/*.json + meta.json -> rapor yapısı (gruplar sıralı)."""
+    meta = json.loads(Path(meta_path).read_text())
+    runs = [json.loads(p.read_text()) for p in sorted(Path(runs_dir).glob("*.json"))]
+    res = dict(meta)
+    res["n_tasks"] = runs[0]["n_tasks"] if runs else 0
+    res["main"] = sorted([r for r in runs if r["group"] == "main"], key=lambda r: r["n_uav"])
+    res["paper_capacity"] = sorted([r for r in runs if r["group"] == "paper_capacity"],
+                                   key=lambda r: (r["n_uav"], r["capacity_s"]))
+    res["sensitivity"] = sorted([r for r in runs if r["group"] == "sensitivity"],
+                                key=lambda r: (r["job"].split("_")[1], r["n_uav"]))
+    res["counts"] = [r["n_uav"] for r in res["main"]]
+    return res
+
+
+def reproducibility(main_rows, ref=REFERENCE_FIRST_RUN):
+    out = []
+    for r in main_rows:
+        if r["n_uav"] in ref:
+            ms, rounds = ref[r["n_uav"]]
+            ok = round(r["makespan_s"], 1) == ms and r["rounds"] == rounds
+            out.append((r["n_uav"], ms, rounds, round(r["makespan_s"], 1), r["rounds"], ok))
     return out
 
 
@@ -169,48 +189,54 @@ def plot_messages(rows, path, title):
 
 
 # ---------- ana akış ----------
-def build(out_dir=OUT_DIR, fig_path=FIG_PATH, msg_fig_path=MSG_FIG_PATH, extra_names=("results_6.json", "results_8.json")):
-    from experiments import d7_uav_count as d7
-    base = json.loads((out_dir / "results.json").read_text())
-    extra = [json.loads((out_dir / n).read_text()) for n in extra_names if (out_dir / n).exists()]
-    res = merge(base, *extra)
+def build(runs_dir=None, meta_path=None, out_dir=OUT_DIR, fig_path=FIG_PATH, msg_fig_path=MSG_FIG_PATH):
+    from experiments import d7_runner, d7_uav_count as d7
+    res = load_runs(runs_dir or d7_runner.RUNS_DIR, meta_path or d7_runner.META)
     scenario = PROJECT_ROOT / res["scenario"]
     enrich(res, scenario)
     d7.add_speedup(res["main"])
+    d7.add_speedup(res["sensitivity"])
     add_marginal(res["main"])
+    res["reproducibility"] = reproducibility(res["main"])
+    out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "results_all.json").write_text(json.dumps(res, ensure_ascii=False, indent=1))
     n = res["n_tasks"]
     name = Path(res["scenario"]).name
     md = [f"# D7 — İHA sayısı ve bitiş süresi ({name}, {n} görev, mod {res['mode']})", "",
-          "Bizim genişletmemiz (makalede yok). Plan: docs/cbba_plan.md \"D7 ve D8\". Üreten: "
-          "`python -m experiments.d7_uav_count` (1/2/4 İHA, commit " + str(res["git_commit"]) + "), "
-          "`--counts 6`/`--counts 8 --depots 0 --no-paper-caps` (commit " + ", ".join(map(str, res["extra_commits"]))
-          + "), tablo ve şekiller `python -m experiments.d7_report`.", "",
+          "Bizim genişletmemiz (makalede yok). Plan: docs/cbba_plan.md \"D7 ve D8\". Koşular: "
+          f"`python -m experiments.d7_runner` (commit {res.get('git_commit')}), her koşu "
+          "`experiments/results/d7/runs/`; tablo ve şekiller `python -m experiments.d7_report`.", "",
           "- Makespan = en uzun İHA rota süresi (depoya dönüş dahil, K12). Çakışma = aynı görev birden çok İHA'da.",
           "- Mesaj = tur × N × (N−1) (tam bağlı ağ). Boyut: bizim ölçü tanımımız, 8 bayt/değer, mesaj = "
           "8·2·n_görev + 16·N bayt.",
           "- Yakınlaşma: rotalar hız modeliyle, ortak kalkıştan aynı anda; iki İHA 10 m'nin üstündeyken altına "
           "inerse 1 sayılır; ilk ayrılma ve depoya dönüş dahil değil; yatay mesafe (irtifa katmanı yok).",
-          "- Hesap süresi duvar saati, tek çekirdek; 6 ve 8 İHA koşuları diğerleriyle aynı anda çalıştı "
-          "(karşılaştırmada bunu göz önüne alın).", "",
+          f"- Hesap süresi duvar saati, tek çekirdek; koşular paralel çalıştı (en fazla {res.get('max_parallel')}), "
+          "makine yükü süreyi etkiler.", "",
           "## Ana koşu: ortak kalkış (0,0), sınırsız kapasite", "", table_full(res["main"], n),
           "### İHA eklemenin kazancı", "", table_marginal(res["main"])]
+    if res["reproducibility"]:
+        md += ["### Tekrarlanabilirlik (ilk koşu kesintide kaybolmuştu)", "",
+               "| İHA | İlk koşu: makespan / tur | Yeni koşu: makespan / tur | Aynı mı |", "|---|---|---|---|"]
+        md += [f"| {n_} | {_f(a)} s / {b} | {_f(c)} s / {d} | {'evet' if ok else 'HAYIR'} |"
+               for n_, a, b, c, d, ok in res["reproducibility"]] + [""]
     if res.get("paper_capacity"):
-        md += ["## Ek koşu: makale kapasiteleri (2 İHA 1200/1500 s [G §V-A, Fig. 4]; 4 İHA 750 s [G Fig. 4–5])", "",
-               table_full(res["paper_capacity"], n)]
+        md += ["## Ek koşu: makale kapasiteleri (2 İHA 1200 s [G §V-A], 1500 s [G Fig. 4]; 4 İHA 750 s [G Fig. 4–5])",
+               "", table_full(res["paper_capacity"], n)]
     if res.get("sensitivity"):
         md += [f"## Duyarlılık: {len(res['random_depots'])} rastgele ortak kalkış (K4, tohum {res['seed']}), "
                "sınırsız kapasite, 1/2/4 İHA", "",
                "Kalkış noktaları: " + "; ".join(f"({x:.2f}, {y:.2f})" for x, y in res["random_depots"]), "",
-               d7.sensitivity_md(res["sensitivity"], [c for c in res["counts"] if c <= 4]),
+               d7.sensitivity_md(res["sensitivity"], sorted({r["n_uav"] for r in res["sensitivity"]})),
                table_full(res["sensitivity"], n)]
     (out_dir / "results.md").write_text("\n".join(md))
     d7.plot(res["main"], res.get("sensitivity", []), fig_path,
             f"D7: İHA sayısı – makespan ({Path(res['scenario']).stem}, {n} görev, CBBA corrected)")
-    plot_messages(res["main"], msg_fig_path, f"D7: İHA sayısı – mesaj sayısı ({Path(res['scenario']).stem}, tam bağlı ağ)")
+    plot_messages(res["main"], msg_fig_path,
+                  f"D7: İHA sayısı – mesaj sayısı ({Path(res['scenario']).stem}, tam bağlı ağ)")
     return res
 
 
 if __name__ == "__main__":
-    r = build()
+    build()
     print((OUT_DIR / "results.md").read_text())

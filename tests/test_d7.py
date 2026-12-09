@@ -83,18 +83,52 @@ def test_close_events_ignores_departure_and_counts_reentries():
     assert rep.close_events([12, 9, 9, 12]) == (1, 2)
 
 
-def test_proximity_and_report_end_to_end(res, tmp_path):
+def test_proximity_pairs(res):
     for r in res["main"]:
         pr = rep.proximity(d7.SCENARIO, r)
         assert pr["pairs"] == r["n_uav"] * (r["n_uav"] - 1) // 2
         assert pr["events"] >= 0 and pr["below_s"] >= 0
-    d7.write_outputs(res, tmp_path, tmp_path / "f.png")
-    extra = dict(res, main=[dict(res["main"][-1], n_uav=3)])  # sahte ek koşu: birleştirme sırası
-    (tmp_path / "results_x.json").write_text(json.dumps(extra))
-    out = rep.build(tmp_path, tmp_path / "m.png", tmp_path / "msg.png", extra_names=("results_x.json",))
-    assert [r["n_uav"] for r in out["main"]] == [1, 2, 3]
-    assert all("messages" in r and "proximity" in r for r in out["main"])
+
+
+def test_reproducibility_check():
+    rows = [{"n_uav": 1, "makespan_s": 1812.64, "rounds": 1}, {"n_uav": 2, "makespan_s": 1075.5, "rounds": 64}]
+    out = rep.reproducibility(rows)
+    assert out[0][-1] is True and out[1][-1] is False
+
+
+# ---------- d7_runner ----------
+from experiments import d7_runner as runner  # noqa: E402
+
+
+def test_runner_job_order_and_counts():
+    ids = [j[0] for j in runner.jobs()]
+    assert ids[:4] == ["ana_n4", "ana_n6", "ana_n1", "ana_n2"]            # kullanıcı sırası
+    assert ids[4:7] == ["kap_n2_1200", "kap_n2_1500", "kap_n4_750"]
+    sens = ids[7:]
+    assert len(sens) == 15 and all(j.startswith("duy_") for j in sens)
+    assert [j.split("_n")[1] for j in sens[:5]] == ["4"] * 5                 # ağır olanlar önce
+    assert not any("_n8" in j for j in ids)                                  # 8 İHA çıkarıldı
+    assert len(ids) == len(set(ids))
+
+
+def test_runner_jobs_write_files_and_report_builds(tmp_path):
+    runs, prog = tmp_path / "runs", tmp_path / "progress.log"
+    for jid in ("ana_n1", "ana_n2", "duy_d1_n2", "duy_d1_n1"):
+        runner.run_job(jid, runs, prog, max_tasks=12)
+        assert (runs / f"{jid}.json").exists()                               # biter bitmez dosyada
+    text = prog.read_text()
+    assert "ana_n2: tur 1" in text and "ana_n2: BITTI" in text
+    meta = tmp_path / "meta.json"
+    runner.write_json_atomic(meta, {"scenario": "scenarios/AC10_0000.json", "mode": "corrected", "seed": d7.SEED,
+                                    "random_depots": [list(d) for d in runner.random_depots()], "max_parallel": 12})
+    out = rep.build(runs, meta, tmp_path / "ev", tmp_path / "m.png", tmp_path / "msg.png")
+    assert [r["n_uav"] for r in out["main"]] == [1, 2]
+    assert all("messages" in r and "proximity" in r for r in out["main"] + out["sensitivity"])
     assert "gain_s" in out["main"][1]
-    md = (tmp_path / "results.md").read_text()
-    assert "Mesaj" in md and "Yakınlaşma" in md and "kazancı" in md
+    md = (tmp_path / "ev" / "results.md").read_text()
+    assert "Mesaj" in md and "Yakınlaşma" in md and "kazancı" in md and "Tekrarlanabilirlik" in md
     assert (tmp_path / "msg.png").stat().st_size > 10_000
+
+
+def test_mem_used_pct_is_a_percentage():
+    assert 0.0 <= runner.mem_used_pct() <= 100.0

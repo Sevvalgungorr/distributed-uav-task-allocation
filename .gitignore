@@ -25,3 +25,7 @@ worlds/*.gui.config
 models/
 # Ucus kayitlari (swarm_sim/flight_log.py; buyuk ve makineye ozel)
 logs/
+
+# D7 kosu yoneticisinin pid ve kosu ciktilari (experiments/d7_runner.py)
+experiments/results/*/state/
+experiments/results/*/runs/*.tmp
