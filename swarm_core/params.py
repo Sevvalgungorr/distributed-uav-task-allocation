@@ -81,3 +81,17 @@ AVOID_OBST_TIME_HORIZON_S = V_MAX_MS / A_MAX_MS2   # = 3,0 s
 # LEGACY: A6.3'te kısa süre 11 m denendi (aynı gün geri alındı); değer A6_3_START_SPACING_M.
 SIM_START_SPACING_M = 3.0
 A6_3_START_SPACING_M = 11.0
+
+# --- Lider seçimi (A8.1, 12 Aralık 2026; plan: docs/cbba_plan.md "A8", kullanıcı onayı 8 Aralık 2026) ---
+# Kalp atışı: MAVLink Heartbeat/Connection Protocol (https://mavlink.io/en/services/heartbeat.html,
+# 8 Aralık 2026'da okundu): "components typically publish their heartbeat at 1 Hz and consider another system
+# to have disconnected if four or five messages are not received" -> 1 s aralık, 5 kayıp = 5 s (aralığın üst
+# ucu, kullanıcı kararı). Not: belge bunu RF telemetri bağlantıları için tipik örnek olarak veriyor; simülasyon UDP.
+LEADER_HEARTBEAT_PERIOD_S = 1.0
+LEADER_HEARTBEAT_TIMEOUT_S = 5.0
+# Bully [Garcia-Molina 1982] cevap ve koordinatör bekleme süreleri: algoritma bir T üst sınırı varsayar,
+# değerini vermez. BİZİM SEÇİMİMİZ (simülasyon ayarı, deney parametresi değil; doğrulanmalı):
+# cevap = 1 kalp atışı aralığı; koordinatör = 2 aralık (cevap veren daha yüksek öncelikli İHA'nın kendi
+# seçimini bitirmesine süre).
+ELECTION_ANSWER_TIMEOUT_S = LEADER_HEARTBEAT_PERIOD_S
+ELECTION_COORDINATOR_TIMEOUT_S = 2.0 * LEADER_HEARTBEAT_PERIOD_S

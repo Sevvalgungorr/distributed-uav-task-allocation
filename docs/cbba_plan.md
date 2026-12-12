@@ -1132,7 +1132,7 @@ Kaynak: `docs/proje_tanimi.md` (13 numaralı projenin tam metni). Tablo metni c�
   3. Kaçınma sırasında İHA tarama şeridinden sapar; o kısım şerit boyunca taranmamış olur (kapsama ölçümünde dikkate alınmalı).
   4. Benzetim nokta modeli; PX4 dinamiği Gazebo'da doğrulanmalı.
 
-## A8 — Lider seçimi ve formasyon koruma (PLAN, 8 Aralık 2026; kod yok)
+## A8 — Lider seçimi ve formasyon koruma (PLAN, 8 Aralık 2026; lider seçimi kodu A8.1, 12 Aralık 2026; formasyon kodu yok)
 
 Durum: **plan onaylandı (kullanıcı, 8 Aralık 2026); kod henüz yok.** Lider kalp atışı zaman aşımı: 1 s → 3 s → **5 s** (kullanıcı, 8 Aralık 2026; kaynaklı, aşağıda). Kullanıcı kararları (8 Aralık 2026): formasyon iki katmanlı (lider–takipçi + Reynolds kuralları); senaryo kalkış → formasyonla gidiş → dağılma ve CBBA görevleri → toplanma → formasyonla dönüş; lider seçim algoritmasıyla belirlenir, düşerse yeniden seçilir; formasyonda da ORCA açık.
 
@@ -1204,6 +1204,67 @@ Parametreler (kaynağı yok → hepsi **bizim seçimimiz**, kullanıcı 8 Aralı
   - İsteğe bağlı: D5'te 3 s ile 5 s karşılaştırılabilir (yeniden seçim süresi ve yanlış alarm sayısı).
 - **Haberleşme:** A9'a kadar seçim mesajları tek betik içinde (A6.2'deki `Board` gibi) aktarılır; bu sınırlılık A9'da MAVLink'e taşınır.
 - **Not:** Bully tam bağlı ağ varsayar. İletişim kesintisi (A5) altında ağın bölünmesi iki lider doğurabilir; bu durum test edilecek ve tezde tartışılacak.
+
+### A8.1 — Lider seçimi kodu (12 Aralık 2026; kod var)
+
+Plandaki onaylı kararlarla yazıldı:
+- Bully algoritması (Garcia-Molina 1982).
+- Kalp atışı 1 Hz; 5 s duyulmazsa lider düşmüş sayılır (MAVLink Heartbeat belgesi).
+- Öncelik şimdilik İHA numarası (küçük numara kazanır). Pil modeli gelince önce pil, eşitlikte numara; kod buna hazır.
+
+**Kod:**
+- `swarm_core/leader.py`: `BullyNode` (bir İHA'nın seçim durumu) ve `Swarm` (uçuşsuz sürücü).
+- `swarm_core/comms.py`: ince mesaj arayüzü.
+  - CBBA'nın haberleşmesi `network.py`'de graf üzerinden senkron turlarla yapılıyor; ayrı bir gönder/al arayüzü yok.
+  - `Transport` (send / broadcast / receive) aynı graf biçimini ve aynı komşuluk kuralını (`network.neighbours`) kullanıyor.
+  - A9'da aynı arayüzün MAVLink sürümü yazılınca lider seçimi değişmeden taşınır. CBBA'nın bu arayüze geçmesi A9'un işi; CBBA koduna dokunulmadı.
+- `swarm_core/params.py`: `LEADER_HEARTBEAT_PERIOD_S` = 1 s, `LEADER_HEARTBEAT_TIMEOUT_S` = 5 s (ikisi de kaynaklı).
+- Seçim bekleme süreleri: cevap 1 s, lider ilanı 2 s. Bully bir bekleme süresi varsayıyor ama değerini vermiyor. Bu değerler **bizim seçimimiz**, simülasyon ayarı, **doğrulanmalı**.
+
+**Bizim uyarlamalarımız** (Garcia-Molina'nın ders kitabı özetinden farkı; makalenin tam metni okunmadı, doğrulanmalı):
+1. Öncelik mesajlarda taşınır ve SEÇİM mesajı herkese gönderilir. Pil değişken olacağı için gerekli; kimlik sabitken sonuç klasik Bully ile aynı, yalnızca mesaj sayısı biraz artar.
+2. Kendinden düşük öncelikli bir İHA'nın lider ilanını ya da kalp atışını duyan İHA seçim başlatır. Böylece birleşen ağ parçaları tek lidere iner. Garcia-Molina bölünmüş ağlar için ayrı bir "Invitation" algoritması öneriyor (doğrulanmalı); o yazılmadı.
+
+**Ölçülen süreler** (uçuşsuz; 4 İHA, adım 0,1 s, mesaj gecikmesi 1 adım):
+
+| Durum | Süre |
+|---|---|
+| İlk seçim (hepsi aynı anda açılır) | 1,2 s'de İHA-1 lider |
+| Lider düşer | son duyulan kalp atışından 6,2 s sonra İHA-2 lider (5 s zaman aşımı + 1 s cevap bekleme + gecikme) |
+| Eski lider geri gelir | 1,2 s'de liderliği geri alır |
+| Ağ ikiye bölünür | 5,3 s sonra iki lider |
+| Ağ yeniden birleşir | 0,9 s'de tek lider |
+
+**Testler** (`tests/test_leader.py`, 11 test):
+- Normal seçim (2, 4 ve 6 İHA).
+- Pil önceliği.
+- Lider düşünce 5 s dolmadan kimse seçim başlatmıyor; 5 s'den sonra yeni lider çıkıyor.
+- Eski lider geri gelince devralıyor (Bully kuralı). Düşük öncelikli bir İHA geri gelince lider değişmiyor.
+- Üç İHA aynı anda seçim başlatınca hiçbir anda iki lider olmuyor.
+- **Ağ bölünmesinde iki lider çıkıyor** (bilinen sınırlılık, testte gösteriliyor).
+- Mesaj katmanı düşmüş İHA'nın ve kesik bağlantının mesajını iletmiyor.
+
+#### Etkileşimler ve sınırlar (neyi kapsamıyor)
+- **Ağ bölünmesi iki lider doğurur.**
+  - Bully tam bağlı ağ varsayar. Bölünen her parça 5 s sonra kendi liderini seçer; ağ birleşene kadar iki lider kalır.
+  - Bu sürede formasyon (F1/F4) iki ayrı gruba ayrılabilir.
+  - Ağ birleşince tek lidere iniliyor, ama bu bizim ekleme kuralımızla; Garcia-Molina'nın Invitation algoritması değil.
+  - A5'teki iletişim kesintisi deneylerinde ölçülecek.
+- **Eski lider geri gelince liderlik el değiştirir.** Bully kuralı gereği daha yüksek öncelikli İHA her döndüğünde devralır. Bağlantısı gidip gelen bir İHA liderliği sık sık değiştirebilir. Bunu önleyecek bir kural (ör. kararlılık süresi) yok.
+- **Düşük öncelikli İHA'lar seçim sırasında kısa bir süre "lider yok" görüyor.** Formasyon kodu bu ara durumu ele almalı (A8.2).
+- **Lider seçimi henüz uçuşa bağlı değil.**
+  - `fly_multi` ve `fake_mission` bunu kullanmıyor.
+  - Formasyon (A8.2) ve fazlar (F0–F5) henüz yok.
+  - Lider seçimi şu an yalnızca uçuşsuz testlerde çalışıyor.
+- **Haberleşme gerçek değil.**
+  - Mesajlar tek bir Python süreci içinde aktarılıyor; gecikme sabit 1 adım, paket kaybı yok.
+  - Gerçek MAVLink/UDP'de gecikme ve kayıp değişken. Bekleme süreleri (1 s / 2 s) orada yeniden değerlendirilmeli (A9).
+- **CBBA ile ortak katman yalnızca graf düzeyinde.**
+  - CBBA hâlâ kendi senkron turlarını `network.run_round` ile yapıyor; mesajları `comms.Bus` üzerinden geçmiyor.
+  - İkisi aynı graf biçimini kullandığı için A5'teki bağlantı kesintileri ikisine de aynı biçimde uygulanabilir.
+  - Tek taşıyıcıya geçiş A9'da.
+- **Lider seçiminin CBBA'ya etkisi yok.** CBBA lidersiz; lider yalnızca formasyon ve toplanma/dönüş için. Liderin düşmesi görev atamasını değiştirmez. Düşen İHA'nın görevlerinin yeniden paylaştırılması A5'in konusu.
+- **Kötü niyetli ya da yanlış öncelik bildiren İHA (Bizans hatası) kapsam dışı.**
 
 ### Test planı (kod yazılınca)
 
