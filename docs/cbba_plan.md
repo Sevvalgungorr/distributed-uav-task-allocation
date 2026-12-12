@@ -855,7 +855,7 @@ A0 harita / Gazebo işaretçileri      → aynı kod; panelde "CBBA"
 | D4 | Paket kaybı | D1 koşulları + K7 | Makalede yok (katkı) |
 | D5 | İHA arızası, yeniden atama, lider kaybı | D1/D2 + olaylar (K8, K16) | Makalede yok (katkı) |
 | D6 | Gazebo gösterimi | AC10_0000, 5 İHA × 600 s | Makalede yok |
-| D7 | İHA sayısı – bitiş süresi (makespan) | AC10_0000, 1/2/4 İHA, corrected; ayrıntı: "D7 ve D8" bölümü | Makalede yok — **bizim genişletmemiz** |
+| D7 | İHA sayısı – bitiş süresi (makespan) | AC10_0000, 1/2/4/6 İHA (6 yalnızca ortak kalkış), corrected; ayrıntı: "D7 ve D8" bölümü | Makalede yok — **bizim genişletmemiz** |
 | D8 | Şerit bölme (hocanın önerisi) | D7 koşulları, bölme açık/kapalı; ayrıntı: "D7 ve D8" bölümü | Makalede yok — **bizim genişletmemiz**; ilgili: Whitten vd. 2011 (CCBBA) |
 
 ## C8. "MAKALEDE YOK" maddeleri — kararlar ve trajallocpy karşılaştırması
@@ -1558,6 +1558,23 @@ Kayıt: `docs/evidence/flight_2026-12-09/` (run.json, orca_events.csv, report.tx
 - **Çalıştırma:** koşular paralel ve oturumdan bağımsız çalışır. Her koşunun sonucu bitince hemen kendi dosyasına yazılır (`experiments/results/d7/`).
   - Bir oturum kesintisinde kaydedilmemiş sonuçlar kaybolmuştu. Bu yüzden 1 ve 2 İHA yeniden koşuluyor.
   - Yeniden koşunun ilk koşuyla aynı çıkması gerekiyor (1 İHA 1812,6 s / 1 tur; 2 İHA 1075,5 s / 65 tur). CBBA deterministik; bu bir tekrarlanabilirlik kontrolüdür.
+
+**D7 ara sonuçlar (12 Aralık 2026; 6 İHA koşusu `ana_n6` sürüyor).**
+- Tam tablo: `docs/evidence/d7/results.md`. Şekiller: `docs/figures/d7_makespan.png`, `docs/figures/d7_messages.png`.
+- 22 koşudan 21'i bitti.
+- `ana_n6` 10 Aralık'ta 65. turdayken bilgisayar kapandı ve koşu baştan başladı (ara kayıt yok, aşağıya bakın).
+- Tekrarlanabilirlik geçti: yeni koşular ilk koşuyla birebir aynı (1 İHA 1812,6 s / 1 tur; 2 İHA 1075,5 s / 65 tur).
+- Sade dille yorum: `docs/evidence/d7/yorum.md` (results.md her rapor çalıştırmasında yeniden yazıldığı için ayrı dosya). 6 İHA bitince rapor yeniden üretilecek ve yorum güncellenecek.
+
+**Ara kayıt (checkpoint) — İLERİDE YAPILACAK (12 Aralık 2026, kullanıcı notu; henüz kod yok).**
+- Sorun: Uzun koşuların sonucu yalnızca koşu bitince yazılıyor. `ana_n6` ~2 saat ilerlemişken bilgisayar kapandı ve bütün ilerleme kayboldu.
+- Öneri:
+  - Her K turda bir, her İHA'nın CBBA durumu ve tur sayacı t kaynak koşunun `state/` klasörüne atomik olarak yazılır (geçici dosya + yeniden adlandırma; `write_json_atomic` gibi).
+  - CBBA durumu: y, z, s, demet, yol, ω sayacı (`removal_list`).
+  - Yeniden başlatmada ara kayıt varsa koşu oradan sürer.
+- Doğrulama: CBBA deterministik. Kesilip devam ettirilen bir koşu, kesilmeyen koşuyla aynı sonucu vermeli (makespan, tur, atama). Bu bir test olur.
+- Dikkat: tur döngüsü `swarm_core/network.run` içinde. `on_round` geri çağrısı yalnızca (t, yakınsayan sayısı) veriyor, ajanların durumunu vermiyor. Ara kayıt için ya `swarm_core`'a küçük bir ek gerekir (ör. `on_round`'a ajanları da vermek ve başlangıç durumundan devam etmek), ya da koşucu tur döngüsünü kendisi yürütür. Hangisi seçilirse önce plan, sonra kod.
+- K değeri bizim seçimimiz olacak (ör. her tur: 6 İHA'da tur ~90 s, yazma maliyeti önemsiz).
 
 ### D8 — Şerit bölme (sonra bu)
 

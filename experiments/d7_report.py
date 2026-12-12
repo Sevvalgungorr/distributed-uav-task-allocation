@@ -100,6 +100,12 @@ def load_runs(runs_dir, meta_path):
     return res
 
 
+def pending_jobs(runs, job_list):
+    """Sonucu henüz yazılmamış koşular (ara rapor için): [(kimlik, İHA sayısı, grup)]."""
+    done = {r["job"] for r in runs}
+    return [(j, n, g) for j, n, _, _, g in job_list if j not in done]
+
+
 def reproducibility(main_rows, ref=REFERENCE_FIRST_RUN):
     out = []
     for r in main_rows:
@@ -198,6 +204,7 @@ def build(runs_dir=None, meta_path=None, out_dir=OUT_DIR, fig_path=FIG_PATH, msg
     d7.add_speedup(res["sensitivity"])
     add_marginal(res["main"])
     res["reproducibility"] = reproducibility(res["main"])
+    res["pending"] = pending_jobs(res["main"] + res["paper_capacity"] + res["sensitivity"], d7_runner.jobs())
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "results_all.json").write_text(json.dumps(res, ensure_ascii=False, indent=1))
     n = res["n_tasks"]
@@ -212,8 +219,13 @@ def build(runs_dir=None, meta_path=None, out_dir=OUT_DIR, fig_path=FIG_PATH, msg
           "- Yakınlaşma: rotalar hız modeliyle, ortak kalkıştan aynı anda; iki İHA 10 m'nin üstündeyken altına "
           "inerse 1 sayılır; ilk ayrılma ve depoya dönüş dahil değil; yatay mesafe (irtifa katmanı yok).",
           f"- Hesap süresi duvar saati, tek çekirdek; koşular paralel çalıştı (en fazla {res.get('max_parallel')}), "
-          "makine yükü süreyi etkiler.", "",
-          "## Ana koşu: ortak kalkış (0,0), sınırsız kapasite", "", table_full(res["main"], n),
+          "makine yükü süreyi etkiler.", ""]
+    if res["pending"]:
+        md += ["> **ARA RAPOR.** Henüz bitmemiş koşular: "
+               + ", ".join(f"`{j}` ({n_} İHA)" for j, n_, _ in res["pending"])
+               + ". Bu koşular sürüyor; tablo ve şekiller yalnızca bitmiş koşuları içeriyor, "
+               "bitince rapor yeniden üretilecek.", ""]
+    md += ["## Ana koşu: ortak kalkış (0,0), sınırsız kapasite", "", table_full(res["main"], n),
           "### İHA eklemenin kazancı", "", table_marginal(res["main"])]
     if res["reproducibility"]:
         md += ["### Tekrarlanabilirlik (ilk koşu kesintide kaybolmuştu)", "",
@@ -228,12 +240,16 @@ def build(runs_dir=None, meta_path=None, out_dir=OUT_DIR, fig_path=FIG_PATH, msg
                "sınırsız kapasite, 1/2/4 İHA", "",
                "Kalkış noktaları: " + "; ".join(f"({x:.2f}, {y:.2f})" for x, y in res["random_depots"]), "",
                d7.sensitivity_md(res["sensitivity"], sorted({r["n_uav"] for r in res["sensitivity"]})),
+               "Aşağıdaki satırlar kalkış noktası sırasıyla (yukarıdaki listeye göre 1.–5.), her kalkış için "
+               "1/2/4 İHA.", "",
                table_full(res["sensitivity"], n)]
     (out_dir / "results.md").write_text("\n".join(md))
+    pend = sorted({n_ for _, n_, g in res["pending"] if g == "main"})
+    tag = f" — ARA: {', '.join(map(str, pend))} İHA sürüyor" if pend else ""
     d7.plot(res["main"], res.get("sensitivity", []), fig_path,
-            f"D7: İHA sayısı – makespan ({Path(res['scenario']).stem}, {n} görev, CBBA corrected)")
+            f"D7: İHA sayısı – makespan ({Path(res['scenario']).stem}, {n} görev, CBBA corrected){tag}")
     plot_messages(res["main"], msg_fig_path,
-                  f"D7: İHA sayısı – mesaj sayısı ({Path(res['scenario']).stem}, tam bağlı ağ)")
+                  f"D7: İHA sayısı – mesaj sayısı ({Path(res['scenario']).stem}, tam bağlı ağ){tag}")
     return res
 
 

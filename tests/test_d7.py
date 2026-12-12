@@ -132,3 +132,12 @@ def test_runner_jobs_write_files_and_report_builds(tmp_path):
 
 def test_mem_used_pct_is_a_percentage():
     assert 0.0 <= runner.mem_used_pct() <= 100.0
+
+
+def test_pending_jobs_lists_only_unfinished_runs():
+    from experiments.d7_report import pending_jobs
+    job_list = [("ana_n4", 4, "main", None, "main"), ("ana_n6", 6, "main", None, "main"),
+                ("kap_n4_750", 4, "main", 750, "paper_capacity")]
+    runs = [{"job": "ana_n4"}, {"job": "kap_n4_750"}]
+    assert pending_jobs(runs, job_list) == [("ana_n6", 6, "main")]
+    assert pending_jobs(runs + [{"job": "ana_n6"}], job_list) == []
