@@ -1458,11 +1458,49 @@ Durum: **not; ayrıntılı A5 planı (paket kaybı D4, İHA arızası ve lider k
 - (b) İki İHA kaçınırken biri engel kenarına doğru itilir, ama engele girmez.
 - (c) Tercih edilen hız engele doğruysa İHA kenardan önce durur, içeri girmez.
 
-**Sınırlılık (testte görüldü, 9 Aralık 2026):** Engel kısıtı ORCA devredeyken İHA'yı engelin r kadar önünde tutar. ORCA bitince `fly_to` sıradaki noktaya **bulunduğu yerden düz** gider; bu düz gidiş engellere göre kontrol edilmez. Kafa kafaya testinde (b) ORCA'dan sonraki düz dönüş engelin köşesini 0,46 m kesti. Gerçek uçuşta sıradaki nokta büyütülmüş engellerle planlanmış geçiş yolunun bir köşesi olduğu için risk daha küçük, ama sıfır değil. Çözüm adayı (şimdi kod yok): ORCA bitince kalan geçiş yolunu bulunulan konumdan yeniden planlamak.
+**Sınırlılık (testte görüldü, 9 Aralık 2026):** Engel kısıtı ORCA devredeyken İHA'yı engelin r kadar önünde tutar. ORCA bitince `fly_to` sıradaki noktaya **bulunduğu yerden düz** gider; bu düz gidiş engellere göre kontrol edilmez. Kafa kafaya testinde (b) ORCA'dan sonraki düz dönüş engelin köşesini 0,46 m kesti. Gerçek uçuşta sıradaki nokta büyütülmüş engellerle planlanmış geçiş yolunun bir köşesi olduğu için risk daha küçük, ama sıfır değil. Çözüm adayı (şimdi kod yok): ORCA bitince kalan geçiş yolunu bulunulan konumdan yeniden planlamak. **12 Aralık 2026: A6.5 ile düzeltildi** (aşağıda).
 
 **Kod:** `swarm_sim/avoidance.py` (`obstacle_lines`, `new_velocity(..., num_obst)`, `avoid(..., obstacles=)`, `AvoidingOffboard(..., obstacles=)`), `swarm_core/params.AVOID_OBST_TIME_HORIZON_S`, `fly_multi` engelleri senaryodan verir. Testler: `tests/test_avoidance_obstacles.py` (9 test).
 
 **Bu uçuşa (9 Aralık) etkisi:** ORCA yalnızca kalkış bölgesinde, (0,0)–(0,8) arasında devredeydi. 9 m içinde hiç engel kenarı yoktu. A6.4 bu uçuşu değiştirmezdi; şerit ucundaki taşmalar ORCA kapalıyken oldu (aşağıda).
+
+## A6.5 — ORCA'dan sonra rotaya dönüş (12 Aralık 2026, kullanıcı isteği; kod var)
+
+**Sorun:** A6.4'te bulunan sınırlılık. ORCA bitince `fly_to` bulunulan yerden sıradaki noktaya düz gidiyordu ve bu düz gidiş engellere bakmıyordu. Kafa kafaya testinde uçuşun tamamı ölçülünce İHA merkezi engelin içine girdi: engel üst kenarı −1 m'deyken 1,05 m, −2 m'deyken 0,48 m. (A6.4 sırasında 0,46 m not edilmişti; o ölçümün ayarı kayıtlı olmadığı için burada yeniden ölçüldü.)
+
+**Çözüm (kullanıcının tarifi):**
+- ORCA biter bitmez (etkin → etkin değil geçişi) `AvoidingOffboard` bir bayrak kurar.
+- `fly_to` bir sonraki adımda bulunulan noktadan sıradaki noktaya giden düz parçayı kontrol eder. Ölçü: her engelden en az İHA yarıçapı r = 0,386 m uzak mı? Bu, ORCA'nın kullandığı gerçek engel + r ölçüsüyle aynı.
+- **Düz gidiş güvenliyse:** hiçbir şey değişmez, eski davranış sürer.
+- **Güvenli değilse:** uçuşun geçiş yolu planlayıcısıyla (`Environment.shortest_path`; corrected modda engeller 0,92 m büyütülmüş, A6.3) bulunulan noktadan sıradaki noktaya engelden kaçan yol hesaplanır. İHA bu yolun köşelerinden geçer.
+- Her köşede durur; bu, geçiş yollarındaki köşe davranışıyla aynı.
+
+**Kod:**
+- `swarm_sim/avoidance.py`: `straight_is_clear`, `rejoin_waypoints`, `AvoidingOffboard(..., env=)`, `needs_rejoin`.
+- `swarm_sim/fly_task.fly_to`: küçük kanca. Bayrağı yalnızca `AvoidingOffboard` kurar; çıplak offboard'da bayrak hiç yok.
+- `swarm_sim/fly_multi.py`: geçiş ortamını katmana verir.
+- `swarm_core`'a dokunulmadı.
+
+**Testler** (`tests/test_avoidance_rejoin.py`, 6 test):
+- Kafa kafaya köşe kesme düzeldi (üst kenar −1 m ve −2 m). Eski giriş 1,05 m / 0,48 m; yeni durumda merkez engelden ≥ 0,43 m uzakta ve iki İHA da hedefe varıyor.
+- Engel uzaksa yörünge birebir aynı.
+- `rejoin_waypoints` birim testi.
+- **ORCA'sız uçuşta değişiklik yok:** sahte PX4 ile `fly_to`'nun komut dizisi, çıplak offboard ile ORCA katmanı açık ama hiç devreye girmemiş durumda birebir aynı (katman kapalıyken de).
+- `fly_to` gerçekten dönüş yolunun köşesinden geçiyor ve hedefe varıyor.
+
+### Etkileşimler ve sınırlar (neyi kapsamıyor)
+- **Pay küçük:** Dönüş yolu büyütülmüş engellerle (0,92 m) planlanıyor. Ama ORCA İHA'yı engelin yalnızca r = 0,386 m önüne bırakabiliyor. Dönüşün ilk parçası engelden r kadar uzakta başlıyor ve yolun başındaki küçük düzeltme (`snap_out`) bu açığı tam kapatmıyor. Testte merkez engelden 0,43 m uzakta kaldı: gövde değmiyor, ama A6.3'ün 0,92 m'lik payı (takip hatası dahil) bu kısa parçada yok.
+- **Yalnızca ORCA bittiği anda bakılır.** ORCA devredeyken engel kısıtı A6.4 ile sağlanıyor; dönüş yolu uçulurken ORCA yeniden başlarsa döngü tekrar eder.
+- **Konum tutma aşaması kapsamda değil:** son 0,5 m'de PX4 konum denetleyicisi çalışıyor. Bu aşamada ne ORCA ne dönüş planı var (A6.2'den bilinen sınırlılık).
+- **Engel kontrolü gerçek engel + r ile, plan büyütülmüş engellerle yapılıyor.**
+  - Düz gidiş engelden r ile 0,92 m arasında geçiyorsa plan yapılmaz ve düz gidilir. Bu bilerek seçildi: şerit uçlarının engele değdiği veri seti durumunda (9 Aralık gözlemi) gereksiz dolaşmalar olmasın.
+  - Sıradaki nokta şerit ucuysa ve şerit engele r'den yakınsa, dönüş yolu ucun yakınına dolaşır. Bu durum testte yok.
+- **Zaman aşımı:** Dönüş yolu ve köşelerdeki duruşlar adımı birkaç saniye uzatır. Adım başına 60 s sınırı (`STEP_TIMEOUT_S`) değişmedi; çok uzun bir dolaşmada adım zaman aşımına düşebilir.
+- **Yol bulunamazsa** düz gidilir ve uyarı yazılır (eski davranış).
+- **paper_compat modunda** geçiş ortamı engelleri %95 küçültüyor. Dönüş yolu o ortamla planlanır, yani payı daha da küçük.
+- **Diğer İHA'lar dönüş planında hesaba katılmaz.** Dönüş yolu yalnızca statik engellere göre çiziliyor; İHA'lar arası güvenliği yine ORCA sağlıyor.
+- **CBBA maliyeti değişmedi.** Dolaşma süresi atamaya yansımıyor; ORCA'nın kendisi gibi planlanmamış bir sapma.
+- **Gerçek uçuşta (Gazebo) henüz denenmedi.** Testler yalnızca nokta İHA benzetimi ve sahte PX4 ile.
 
 ## 9 Aralık 2026 uçuşu — gözlemler (iki İHA, CBBA corrected + ORCA, engel payı 0,92 m)
 

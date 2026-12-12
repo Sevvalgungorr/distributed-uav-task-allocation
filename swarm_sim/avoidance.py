@@ -30,11 +30,20 @@ programda ÖNCE gelir ve HİÇ gevşetilmez (RVO2 linearProgram3'teki numObstLin
 (9 Aralık 2026): yalnızca ORCA bir komşu İHA yüzünden devredeyken eklenir; normal uçuşta engelden kaçınmayı
 geçiş yolu planlayıcısı (büyütülmüş engeller, A6.3) yapar. Ayrıntı: docs/cbba_plan.md "A6.4 kararları".
 
+ORCA'dan sonra rotaya dönüş (A6.5, 12 Aralık 2026): ORCA bitince İHA bulunduğu yerden sıradaki noktaya
+düz gidiyordu; bu düz gidiş engellere bakmıyordu (A6.4 testinde engelin köşesi kesildi). Artık ORCA biter
+bitmez düz gidiş kontrol edilir (gerçek engel + İHA yarıçapı); engele çarpıyorsa uçuşun geçiş yolu
+planlayıcısıyla (büyütülmüş engeller, A6.3) bulunulan noktadan sıradaki noktaya engelden kaçan yol
+hesaplanır ve fly_to bu yolun köşelerini izler. Düz gidiş güvenliyse davranış değişmez.
+
 Bu modül MAVSDK import etmez; uçuş katmanı (AvoidingOffboard) mavsdk nesnelerini dışarıdan alır.
 """
 
 import math
 
+from shapely.geometry import LineString, Point, Polygon
+
+from swarm_core.environment import NoPathError
 from swarm_core.params import (
     AVOID_OBST_TIME_HORIZON_S,
     AVOID_RADIUS_M,
@@ -302,6 +311,39 @@ def avoid(p, v, alt, neighbours, v_pref, dt, radius=AVOID_RADIUS_M, tau=AVOID_TI
     return new_velocity(obst + lines, pref, v_max, num_obst=len(obst)), True
 
 
+# ---------- ORCA'dan sonra rotaya dönüş (A6.5) ----------
+REJOIN_MIN_STEP_M = 0.3   # Test ayarı: fly_task.ARRIVAL_TOLERANCE_M ile aynı (daha kısa ara köşe atlanır)
+
+
+def straight_is_clear(p, goal, obstacles, r=UAV_RADIUS_M):
+    """p -> goal düz parçası her engelden en az r uzakta mı? (gerçek engel + İHA yarıçapı, ORCA ile aynı)"""
+    if math.dist(p, goal) < EPS:
+        return all(Point(p).distance(Polygon(o)) >= r for o in obstacles)
+    seg = LineString([p, goal])
+    return all(seg.distance(Polygon(o)) >= r for o in obstacles)
+
+
+def rejoin_waypoints(p, goal, obstacles, env, r=UAV_RADIUS_M, min_step=REJOIN_MIN_STEP_M):
+    """ORCA bittiğinde p'den goal'e uçulacak ara köşeler (goal HARİÇ). Boş liste = düz git (eski davranış).
+
+    Düz gidiş güvenliyse boş döner. Değilse env (uçuşun geçiş yolu ortamı: corrected modda engeller
+    OBSTACLE_INFLATE_M büyütülmüş) ile engelden kaçan en kısa yol hesaplanır. Yol bulunamazsa boş döner
+    (düz gidişe geri düşülür; çağıran uyarı yazar).
+    """
+    if env is None or not obstacles or straight_is_clear(p, goal, obstacles, r):
+        return []
+    try:
+        path, _ = env.shortest_path(p, goal)
+    except NoPathError:
+        return []
+    points, last = [], tuple(p)
+    for q in path[1:-1]:
+        if math.dist(q, last) >= min_step and math.dist(q, goal) >= min_step:
+            points.append(tuple(q))
+            last = q
+    return points
+
+
 # ---------- uçuş katmanı ----------
 class Board:
     """İHA'ların son bilinen durumu (veri seti x, y; yatay hız; irtifa). MAVLink telemetrisinden doldurulur.
@@ -339,9 +381,11 @@ class AvoidingOffboard:
     """
 
     def __init__(self, offboard, telemetry, frame, uav, board, dt, velocity_cls, tag="", enabled=True,
-                 obstacles=()):
+                 obstacles=(), env=None):
         self._offboard, self._telemetry, self._frame = offboard, telemetry, frame
         self._obstacles = list(obstacles)                # A6.4: veri seti engelleri (gerçek boyut)
+        self._env = env                                  # A6.5: geçiş yolu ortamı (None: dönüş planlanmaz)
+        self.needs_rejoin = False                        # A6.5: ORCA bitti, fly_to dönüş yolunu sorsun
         self._uav, self._board, self._dt = uav, board, dt
         self._velocity_cls, self._tag, self.enabled = velocity_cls, tag, enabled
         self.active = False
@@ -350,6 +394,19 @@ class AvoidingOffboard:
 
     def __getattr__(self, name):                         # start, stop, set_position_ned, ...
         return getattr(self._offboard, name)
+
+    def rejoin_waypoints(self, here, goal):
+        """fly_to çağırır (ORCA bittikten sonra): here -> goal için ara köşeler; boş = düz git."""
+        self.needs_rejoin = False
+        if straight_is_clear(here, goal, self._obstacles):
+            return []
+        via = rejoin_waypoints(here, goal, self._obstacles, self._env)
+        if via:
+            print(f"  {self._tag}ORCA sonrasi donus: duz yol engele cok yakin; engelden kacan yol "
+                  f"{len(via)} ara kose ({', '.join(f'({x:.1f}, {y:.1f})' for x, y in via)})")
+        else:
+            print(f"  {self._tag}UYARI: ORCA sonrasi donus icin yol bulunamadi; duz gidiliyor")
+        return via
 
     async def set_velocity_ned(self, sp):
         if not self.enabled:
@@ -366,6 +423,8 @@ class AvoidingOffboard:
             print(f"  {self._tag}Carpisma onleme {'BASLADI' if active else 'bitti; rotaya donuluyor'}")
             if self.on_change is not None:
                 self.on_change(active, p, alt)
+            if not active and self._env is not None and self._obstacles:
+                self.needs_rejoin = True
         return await self._offboard.set_velocity_ned(
             self._velocity_cls(vy, vx, sp.down_m_s, sp.yaw_deg))
 

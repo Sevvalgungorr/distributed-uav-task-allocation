@@ -138,7 +138,8 @@ async def mission(uav, plan, env, events):
     # Çarpışma önleme katmanı (A6.2): fly_to'nun hız komutları ORCA'dan geçer; diğer çağrılar aynen.
     offboard = avoidance.AvoidingOffboard(plan["offboard"], uav.telemetry, frame, uav.expected_system_id,
                                           board, 1.0 / SETPOINT_RATE_HZ, VelocityNedYaw, tag,
-                                          enabled=plan["avoid"], obstacles=plan.get("obstacles", ()))
+                                          enabled=plan["avoid"], obstacles=plan.get("obstacles", ()),
+                                          env=env)        # A6.5: ORCA sonrası dönüş aynı geçiş ortamıyla
     board.set_cooperative(uav.expected_system_id, plan["avoid"])
     log, clock, uid = plan.get("log"), plan.get("clock"), uav.expected_system_id
     if log is not None:

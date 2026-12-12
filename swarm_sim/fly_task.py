@@ -143,6 +143,18 @@ async def fly_to(offboard, telemetry, frame, target_ne, down_m, yaw_deg, tag="")
             print(f"  {tag}Hedefte durdu. Olculen en yuksek yatay hiz: {max_speed:.2f} m/s")
             return
 
+        if getattr(offboard, "needs_rejoin", False) and dist >= CAPTURE_RADIUS_M:
+            # A6.5: ORCA az önce bitti (yalnızca avoidance.AvoidingOffboard bu bayrağı kurar; ORCA'sız uçuşta
+            # hiç kurulmaz). Düz gidiş engele çarpıyorsa engelden kaçan yolun köşelerinden geçilir.
+            here = frame.to_dataset(p.north_m, p.east_m)
+            goal = frame.to_dataset(*target_ne)
+            via = offboard.rejoin_waypoints(here, goal)
+            for wx, wy in via:
+                await fly_to(offboard, telemetry, frame, frame.to_ned(wx, wy), down_m, yaw_deg, tag)
+            if via:
+                v_cmd = 0.0                              # köşede durdu; rampa baştan
+                continue
+
         if dist < CAPTURE_RADIUS_M:
             # Son yaklaşma: PX4'ün konum denetleyicisi noktayı kendisi tutar.
             await offboard.set_position_ned(PositionNedYaw(target_ne[0], target_ne[1], down_m, yaw_deg))
