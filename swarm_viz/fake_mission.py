@@ -11,6 +11,8 @@ Kullanım (Gazebo ve live_markers açıkken):
   python -m swarm_viz.fake_mission --two --cbba corrected  # iki İHA: aynı 8 görevi CBBA paylaştırır
   python -m swarm_viz.fake_mission --two --cbba corrected --tasks 1 2 3 4 25 44 43 41
   python -m swarm_viz.fake_mission --two --cbba corrected --tasks 1 2 3 4 25 44 43 41 --formation
+  python -m swarm_viz.fake_mission --n 3 --cbba corrected --tasks 1 2 3 4 25 44 43 41 --formation
+      (A8.3: N İHA; --n verilince --two gerekmez. Elle atama yalnızca 2 İHA.)
       (A8.2c: CBBA dağılma noktalarından; formasyon gidişi uçuşsuz benzetimden (formation.simulate) alınır:
        lider yolu ve şekil değişimleri FAKE_FORMATION_SPEEDUP kat hızlı gönderilir, sonra görev olayları)
 """
@@ -117,7 +119,7 @@ def cli():
     p = argparse.ArgumentParser(description="TEST ARACI: sahte gorev atamasi ve olaylari gonderir.")
     p.add_argument("--scenario", default=DEFAULT_SCENARIO)
     p.add_argument("--tasks", type=int, nargs="+", default=[1, 2, 3, 4])
-    p.add_argument("--uav", type=int, default=1, help="Sistem ID (renk: 1 mavi, 2 turuncu)")
+    p.add_argument("--uav", type=int, default=1, help="Sistem ID (renk: 1 mavi, 2 turuncu, 3 pembe)")
     p.add_argument("--step", type=float, default=STEP_S, help="olaylar arasi bekleme, s (test ayari)")
     p.add_argument("--two", action="store_true", help="iki IHA: fly_multi.DEFAULT_ASSIGNMENT ve baslangiclari")
     p.add_argument("--alt-step", type=float, default=None,
@@ -126,17 +128,26 @@ def cli():
                    help="--two ile: atamayi CBBA yapsin (--tasks verilmezse DEFAULT_ASSIGNMENT'taki 8 gorev)")
     p.add_argument("--formation", action="store_true",
                    help="--two --cbba ile: formasyonla gidis (A8.2c); rotalar dagilma noktalarindan")
+    p.add_argument("--n", type=int, default=None,
+                   help="A8.3: IHA sayisi (en az 2; --two'yu icerir). 2'den fazlasi yalnizca --cbba ile")
     a = p.parse_args()
+    if a.n is not None:
+        if a.n < 2:
+            p.error("--n en az 2 olmali")
+        a.two = True
+    a.n = a.n or 2
+    if a.two and a.n > 2 and not a.cbba:
+        p.error("2'den fazla IHA icin --cbba gerekli (elle atama yalnizca 2 IHA: DEFAULT_ASSIGNMENT)")
     if a.formation and not (a.two and a.cbba):
-        p.error("--formation yalnizca --two --cbba ile")
+        p.error("--formation yalnizca --two (ya da --n) --cbba ile")
     if a.formation:
         cli_formation(a)
     elif a.two and a.cbba:
         from swarm_sim import cbba_assign
         from swarm_sim.fly_multi import DEFAULT_ASSIGNMENT, start_points
         ids = a.tasks if "--tasks" in sys.argv else [t for v in DEFAULT_ASSIGNMENT.values() for t in v]
-        starts = dict(zip((1, 2), start_points(a.scenario, 2)))
-        al = cbba_assign.plan_cbba(a.scenario, ids, [starts[1], starts[2]], a.cbba)
+        starts = dict(zip(range(1, a.n + 1), start_points(a.scenario, a.n)))
+        al = cbba_assign.plan_cbba(a.scenario, ids, [starts[u] for u in sorted(starts)], a.cbba)
         print(f"CBBA ({a.cbba}): {al.iterations} tur; rota sureleri "
               f"{ {u: round(c, 1) for u, c in al.route_costs.items()} } s")
         from swarm_core.params import SIM_ALT_STEP_M
@@ -145,8 +156,10 @@ def cli():
         if inflate is not None:
             print(cbba_assign.describe_inflation(
                 cbba_assign.inflation_report(a.scenario, al.assignment, starts, al.reversed, inflate), inflate))
-        print("Mesafe kontrolu:\n" + cbba_assign.describe_phases(
-            cbba_assign.phase_report(a.scenario, al.assignment, starts, al.reversed, dz=dz, inflate_m=inflate)))
+        from swarm_sim.fly_multi import alt_offsets
+        print("Mesafe kontrolu:\n" + cbba_assign.describe_phase_reports(cbba_assign.phase_reports(
+            a.scenario, al.assignment, starts, al.reversed, offsets=dict(zip(sorted(starts), alt_offsets(dz, a.n))),
+            inflate_m=inflate)))
         run_two(a.scenario, al.assignment, starts, source="cbba", reversed_flags=al.reversed,
                 obstacle_inflate_m=inflate)
     elif a.two:
@@ -164,7 +177,8 @@ def cli_formation(a, sleep=time.sleep, sender=None):
     from swarm_sim import formation as fm
     from swarm_sim.fly_multi import DEFAULT_ASSIGNMENT, start_points
     ids = a.tasks if "--tasks" in sys.argv else [t for v in DEFAULT_ASSIGNMENT.values() for t in v]
-    depots = start_points(a.scenario, 2)
+    n = getattr(a, "n", 2) or 2
+    depots = start_points(a.scenario, n)
     base, al, entry, disp, fmode = cbba_assign.plan_cbba_formation(a.scenario, ids, depots, a.cbba)
     print(f"CBBA ({a.cbba}) kalkistan: {base.assignment}")
     print(f"CBBA ({a.cbba}) dagilma noktalarindan (cizilen): {al.assignment}; giris ({entry[0]:.2f}, {entry[1]:.2f}),"
@@ -172,7 +186,7 @@ def cli_formation(a, sleep=time.sleep, sender=None):
     inflate = cbba_assign.flight_inflate_m(a.cbba)
     env = cbba_assign.flight_environment(a.scenario, inflate)
     sim = fm.simulate(depots, entry, env=env, obstacles=load_obstacles(a.scenario))
-    starts = dict(zip((1, 2), disp))
+    starts = dict(zip(range(1, n + 1), disp))
     run_two(a.scenario, al.assignment, starts, sender=sender, sleep=sleep, source="cbba",
             reversed_flags=al.reversed, obstacle_inflate_m=inflate,
             before_tasks=lambda snd: formation_replay(sim, snd, sleep=sleep))

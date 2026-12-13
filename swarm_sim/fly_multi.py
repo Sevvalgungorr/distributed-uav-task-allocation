@@ -1,4 +1,4 @@
-"""İki İHA ile CoverageTasks görevlerini aynı anda uçar (PX4 SITL + MAVSDK 4.x).
+"""N İHA (en az 2; A8.3'ten önce yalnızca 2) ile CoverageTasks görevlerini aynı anda uçar (PX4 SITL + MAVSDK 4.x).
 
 Plan: docs/cbba_plan.md, A0.4.2 (elle atama) ve A6.1 (CBBA ataması).
   Elle:  görevleri kullanıcı seçer (source="manual").
@@ -8,6 +8,10 @@ Plan: docs/cbba_plan.md, A0.4.2 (elle atama) ve A6.1 (CBBA ataması).
 Kullanım (iki PX4 de "Ready for takeoff" dedikten sonra):
     python -m swarm_sim.fly_multi ~/suruiha/scenarios/AC10_0000.json --uav1 1 2 3 4 --uav2 25 44 43 41
     python -m swarm_sim.fly_multi ~/suruiha/scenarios/AC10_0000.json --cbba corrected --tasks 1 2 3 4 25 44 43 41
+  N İHA (A8.3): elle her İHA için bir --uav, CBBA'da --n:
+    python -m swarm_sim.fly_multi ~/suruiha/scenarios/AC10_0000.json --uav 1 2 3 4 --uav 25 44 43 41 --uav <gorevler>
+    python -m swarm_sim.fly_multi ~/suruiha/scenarios/AC10_0000.json --cbba corrected --n 3 --tasks ... --formation
+  İHA i (1'den): PX4 -i (i-1), MAVSDK portu 14540+(i-1), Sistem ID i, kalkış (0, 3(i-1)), ek irtifa (i-1)·alt_step.
 
 Çarpışma önleme (A6.2): görev uçuşu sırasında her İHA'nın hız komutu ORCA katmanından geçer
 (swarm_sim/avoidance.py, van den Berg vd. 2011). İHA'lar birbirinin konum ve hızını MAVLink
@@ -77,9 +81,18 @@ ALT_TOLERANCE_M = 0.3      # İrtifa ayarında hedef irtifaya varmış sayılma 
 ALT_STOP_SPEED_M_S = 0.2   # İrtifa ayarında dikey hız bunun altına inince durmuş sayılır (test ayarı)
 
 
-def alt_offsets(alt_step_m):
-    """İHA başına ek irtifa (m): İHA-1 0, İHA-2 +alt_step_m."""
-    return [0.0, float(alt_step_m)]
+def alt_offsets(alt_step_m, n=2):
+    """İHA başına ek irtifa (m): İHA-i için (i-1)·alt_step_m (A6.1 katmanları; A8.3'te N İHA'ya genişletildi).
+
+    2 İHA'da [0, alt_step]: eskisiyle aynı. 3 İHA'da [0, 5, 10] (varsayılan): komşu katmanlar arası 5 m korunur
+    (bizim seçimimiz; formation.simulate'teki base_alt + i·alt_step ile aynı düzen).
+    """
+    return [i * float(alt_step_m) for i in range(n)]
+
+
+def count_word(n):
+    """Çıktı metni: 2 İHA'da eski metin ("iki") aynen kalsın."""
+    return "iki" if n == 2 else str(n)
 
 
 def start_points(scenario_path, count, spacing=None):
@@ -162,10 +175,13 @@ async def mission(uav, plan, env, events):
 
 
 def parse_args(argv=None):
-    p = argparse.ArgumentParser(description="Iki IHA ile gorevleri ayni anda ucar (elle ya da CBBA atamasi).")
+    p = argparse.ArgumentParser(description="N IHA ile gorevleri ayni anda ucar (elle ya da CBBA atamasi).")
     p.add_argument("scenario", help="Senaryo dosyasi, ornek: ~/suruiha/scenarios/AC10_0000.json")
-    p.add_argument("--uav1", type=int, nargs="+", help="Elle: IHA-1 (Sistem ID 1) gorevleri, sirayla")
-    p.add_argument("--uav2", type=int, nargs="+", help="Elle: IHA-2 (Sistem ID 2) gorevleri, sirayla")
+    p.add_argument("--uav1", type=int, nargs="+", help="Elle: IHA-1 (Sistem ID 1) gorevleri, sirayla (2 IHA)")
+    p.add_argument("--uav2", type=int, nargs="+", help="Elle: IHA-2 (Sistem ID 2) gorevleri, sirayla (2 IHA)")
+    p.add_argument("--uav", type=int, nargs="+", action="append",
+                   help="Elle, N IHA (A8.3): her IHA icin bir --uav, sirayla IHA-1, IHA-2, ... (en az 2)")
+    p.add_argument("--n", type=int, default=2, help="CBBA ile: IHA sayisi (varsayilan 2; en az 2)")
     p.add_argument("--cbba", choices=cbba_assign.MODES, help="CBBA ile ata (paper_compat ya da corrected)")
     p.add_argument("--tasks", type=int, nargs="+", help="CBBA'nin paylastiracagi gorevler "
                    "(varsayilan: A0.4.2'deki 8 gorev, test ayari)")
@@ -181,32 +197,47 @@ def parse_args(argv=None):
     a = p.parse_args(argv)
     if a.alt_step < 0:
         p.error("--alt-step negatif olamaz")
+    if a.n < 2:
+        p.error("--n en az 2 olmali")
     if a.cbba:
-        if a.uav1 or a.uav2:
-            p.error("--cbba ile --uav1/--uav2 birlikte verilmez")
+        if a.uav1 or a.uav2 or a.uav:
+            p.error("--cbba ile --uav1/--uav2/--uav birlikte verilmez")
         a.tasks = a.tasks or [t for ids in DEFAULT_ASSIGNMENT.values() for t in ids]
-    elif not (a.uav1 and a.uav2):
-        p.error("ya --uav1 ve --uav2, ya da --cbba MODE verin")
+        a.lists = None
+    else:
+        if a.n != 2:
+            p.error("--n yalnizca --cbba ile; elle atamada IHA sayisi --uav sayisidir")
+        if a.uav and (a.uav1 or a.uav2):
+            p.error("--uav ile --uav1/--uav2 birlikte verilmez")
+        if a.uav:
+            if len(a.uav) < 2:
+                p.error("elle atamada en az 2 --uav verin")
+            a.lists = a.uav
+        elif a.uav1 and a.uav2:
+            a.lists = [a.uav1, a.uav2]
+        else:
+            p.error("ya --uav1 ve --uav2 (ya da her IHA icin --uav), ya da --cbba MODE verin")
+        a.n = len(a.lists)
     return a
 
 
 def _print_alloc(al):
-    for u in (1, 2):
+    for u in sorted(al.assignment):
         print(f"  IHA-{u}: gorevler {al.assignment[u]}, ters {al.reversed[u]}, "
               f"rota suresi {al.route_costs[u]:.1f} s")
 
 
-def cbba_task_lists(scenario_path, task_ids, mode, capacity_s, formation=False):
+def cbba_task_lists(scenario_path, task_ids, mode, capacity_s, formation=False, n=2):
     """CBBA atamasını hesaplar ve yazdırır -> (görev listeleri, yön listeleri, formasyon bilgisi ya da None).
 
     formation: başlangıç noktası = dağılma noktaları (A8.2b); kalkıştan atamayla karşılaştırma yazdırılır.
     """
-    starts = start_points(scenario_path, 2)
+    starts = start_points(scenario_path, n)
     if not formation:
         al = cbba_assign.plan_cbba(scenario_path, task_ids, starts, mode, capacity_s)
         print(f"CBBA ({mode}, kapasite {capacity_s:.0f} s): {al.iterations} turda yakinsadi")
         _print_alloc(al)
-        return [al.assignment[1], al.assignment[2]], [al.reversed[1], al.reversed[2]], None
+        return _lists(al), _revs(al), None
     base, al, entry, disp, fmode = cbba_assign.plan_cbba_formation(scenario_path, task_ids, starts, mode,
                                                                    capacity_s)
     print(f"CBBA ({mode}, kapasite {capacity_s:.0f} s), kalkis noktalarindan (karsilastirma icin):")
@@ -217,8 +248,15 @@ def cbba_task_lists(scenario_path, task_ids, mode, capacity_s, formation=False):
     print(f"CBBA dagilma noktalarindan (UCULACAK atama): {al.iterations} turda yakinsadi"
           + ("" if al.assignment == base.assignment and al.reversed == base.reversed else "  [ATAMA DEGISTI]"))
     _print_alloc(al)
-    return ([al.assignment[1], al.assignment[2]], [al.reversed[1], al.reversed[2]],
-            {"entry": entry, "starts": disp})
+    return _lists(al), _revs(al), {"entry": entry, "starts": disp}
+
+
+def _lists(al):
+    return [al.assignment[u] for u in sorted(al.assignment)]
+
+
+def _revs(al):
+    return [al.reversed[u] for u in sorted(al.reversed)]
 
 
 async def main(scenario_path, task_lists, source="manual", reversed_lists=None, avoid=True,
@@ -234,27 +272,31 @@ async def main(scenario_path, task_lists, source="manual", reversed_lists=None, 
         if unknown:
             print(f"HATA: IHA-{i} icin senaryoda olmayan gorevler: {unknown}")
             return
-    shared = set(task_lists[0]) & set(task_lists[1])
+    n = len(task_lists)
+    seen, shared = set(), set()
+    for ids in task_lists:
+        shared |= seen & set(ids)
+        seen |= set(ids)
     if shared:
         print(f"HATA: ayni gorev iki IHA'ya atanmis: {sorted(shared)}")
         return
+    ids_ = list(range(1, n + 1))                     # İHA numaraları = Sistem ID 1..n
 
     reversed_lists = reversed_lists or [[False] * len(ids) for ids in task_lists]
-    starts = start_points(scenario_path, 2)
-    assignment = {1: list(task_lists[0]), 2: list(task_lists[1])}
-    rev_flags = {1: list(reversed_lists[0]), 2: list(reversed_lists[1])}
-    offsets = alt_offsets(alt_step_m)
+    starts = start_points(scenario_path, n)
+    assignment = {u: list(t) for u, t in zip(ids_, task_lists)}
+    rev_flags = {u: list(r) for u, r in zip(ids_, reversed_lists)}
+    offsets = alt_offsets(alt_step_m, n)
     inflate_m = cbba_assign.flight_inflate_m(mode) if source == "cbba" else None
     mission_starts = formation_plan["starts"] if formation and formation_plan else starts   # A8.2b
     if inflate_m is not None:
         print(cbba_assign.describe_inflation(cbba_assign.inflation_report(
-            scenario_path, assignment, {1: mission_starts[0], 2: mission_starts[1]}, rev_flags, inflate_m),
+            scenario_path, assignment, dict(zip(ids_, mission_starts)), rev_flags, inflate_m),
             inflate_m))
-    report = cbba_assign.phase_report(scenario_path, assignment, {1: mission_starts[0], 2: mission_starts[1]},
-                                      rev_flags,
-                                      dz=offsets[1] - offsets[0], inflate_m=inflate_m)
-    print("Mesafe kontrolu:\n" + cbba_assign.describe_phases(report))
-    if not report["ok"]:                     # A6.2: artık engellemez, yalnızca uyarır
+    reports = cbba_assign.phase_reports(scenario_path, assignment, dict(zip(ids_, mission_starts)), rev_flags,
+                                        offsets=dict(zip(ids_, offsets)), inflate_m=inflate_m)
+    print("Mesafe kontrolu:\n" + cbba_assign.describe_phase_reports(reports))
+    if not all(r["ok"] for r in reports.values()):                     # A6.2: artık engellemez, yalnızca uyarır
         print("UYARI: gorev asamasinda planlanan rotalarda IHA'lar birbirine yaklasiyor; "
               + ("ucusta ORCA carpisma onleme devrede olacak." if avoid
                  else "--no-avoid verildi: carpisma onleme KAPALI!"))
@@ -265,14 +307,14 @@ async def main(scenario_path, task_lists, source="manual", reversed_lists=None, 
     log.write_run({"scenario": str(scenario_path), "source": source, "mode": mode,
                    "assignment": {str(k): v for k, v in assignment.items()},
                    "reversed": {str(k): v for k, v in rev_flags.items()},
-                   "start": {"1": list(starts[0]), "2": list(starts[1])},
-                   "alt_offset_m": {"1": offsets[0], "2": offsets[1]},
+                   "start": {str(u): list(s) for u, s in zip(ids_, starts)},
+                   "alt_offset_m": {str(u): o for u, o in zip(ids_, offsets)},
                    "obstacle_inflate_m": inflate_m, "avoid": avoid, "start_spacing_m": SPAWN_SPACING_M,
                    "formation": formation,
                    "formation_plan": formation_plan})
     print(f"Ucus kaydi: {log.dir}  (ORCA olaylari: {log.csv_path.name})")
     geo = GeoFrame(*read_world_origin(WORLDS_DIR / f"{world_name_for(scenario_path)}.sdf"))
-    uavs = [UavLink("IHA1", 0), UavLink("IHA2", 1)]
+    uavs = [UavLink(f"IHA{i + 1}", i) for i in range(n)]
     board = avoidance.Board()
     obstacles = load_obstacles(scenario_path)        # A6.4: ORCA engel kısıtı (gerçek boyut)
     plans = {u.name: {"start": s, "alt_offset": off, "board": board, "avoid": avoid, "log": log,
@@ -297,7 +339,7 @@ async def main(scenario_path, task_lists, source="manual", reversed_lists=None, 
             print(f"\nHATA: {e}\nBaglanti asamasinda hata; hicbir IHA arm edilmedi.")
             return
 
-        # Görselleştirme arayüzü (A0.0.5): iki İHA'nın ataması TEK mesajda, başlangıç noktalarıyla
+        # Görselleştirme arayüzü (A0.0.5): bütün İHA'ların ataması TEK mesajda, başlangıç noktalarıyla
         events = MissionEventSender()
         events.send_assignment({u.expected_system_id: ids for u, ids in zip(uavs, task_lists)}, source,
                                scenario_path,
@@ -313,13 +355,14 @@ async def main(scenario_path, task_lists, source="manual", reversed_lists=None, 
                 await check_start(u, geo, s)
                 plans[u.name]["ground"] = (await u.telemetry.position_velocity_ned()).position
                 plans[u.name]["yaw_deg"] = (await u.telemetry.heading()).heading_deg
-            await run_phase("3. Arm (iki IHA birlikte)", uavs, arm)
+            await run_phase(f"3. Arm ({count_word(n)} IHA birlikte)", uavs, arm)
             for u in uavs:
                 log.event(u.expected_system_id, "armed", plans[u.name]["clock"])
-            await run_phase("4. Kalkis (iki IHA birlikte)", uavs, takeoff)
+            await run_phase(f"4. Kalkis ({count_word(n)} IHA birlikte)", uavs, takeoff)
             for u in uavs:
                 events.send_event(u.expected_system_id, "takeoff")
-            await run_phase("4b. Irtifa ayari (IHA-2 +%.1f m)" % offsets[1], uavs,
+            await run_phase("4b. Irtifa ayari (" + ", ".join("IHA-%d +%.1f m" % (u, o) for u, o in
+                                                             zip(ids_[1:], offsets[1:])) + ")", uavs,
                             lambda u: start_and_climb(u, plans[u.name]))
             stop_tracking = asyncio.Event()
             trackers = [asyncio.create_task(avoidance.track(u.expected_system_id, u.telemetry,
@@ -342,7 +385,7 @@ async def main(scenario_path, task_lists, source="manual", reversed_lists=None, 
                               f"{plans[u.name]['start'][1]:.1f})")
                 for u in uavs:
                     log.event(u.expected_system_id, "mission_start", plans[u.name]["clock"])
-                await run_phase("5. Gorevler (iki IHA ayni anda)", uavs,
+                await run_phase(f"5. Gorevler ({count_word(n)} IHA ayni anda)", uavs,
                                 lambda u: mission(u, plans[u.name], env, events))
             finally:
                 if sh is not None:
@@ -353,7 +396,7 @@ async def main(scenario_path, task_lists, source="manual", reversed_lists=None, 
             await run_phase("6. Inis ve disarm", uavs, land)
             for u in uavs:
                 events.send_event(u.expected_system_id, "landed")
-            print("\nIki IHA ile gorev ucusu basariyla tamamlandi.")
+            print(f"\n{count_word(n).capitalize()} IHA ile gorev ucusu basariyla tamamlandi.")
         except (StepFailed, OffboardError) as e:
             print(f"\nHATA: {e}")
             await asyncio.gather(*(safe_stop(u.action, u.telemetry, u.prefix) for u in uavs))
@@ -369,9 +412,10 @@ async def main(scenario_path, task_lists, source="manual", reversed_lists=None, 
 if __name__ == "__main__":
     args = parse_args()
     if args.cbba:
-        lists, revs, fplan = cbba_task_lists(args.scenario, args.tasks, args.cbba, args.capacity, args.formation)
+        lists, revs, fplan = cbba_task_lists(args.scenario, args.tasks, args.cbba, args.capacity, args.formation,
+                                             n=args.n)
         asyncio.run(main(args.scenario, lists, "cbba", revs, not args.no_avoid, args.alt_step, mode=args.cbba,
                          formation=args.formation, formation_plan=fplan))
     else:
-        asyncio.run(main(args.scenario, [args.uav1, args.uav2], avoid=not args.no_avoid,
+        asyncio.run(main(args.scenario, args.lists, avoid=not args.no_avoid,
                          alt_step_m=args.alt_step, formation=args.formation))

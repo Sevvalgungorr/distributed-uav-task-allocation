@@ -1365,7 +1365,7 @@ python -m swarm_sim.fly_multi ~/suruiha/scenarios/AC10_0000.json --cbba correcte
   - Benzetimde açık alanda sorun olmadı (hata < 1 m).
   - Dönüşlerde dıştaki takipçi daha hızlı gitmesi gerektiği için geride kalabilir. Lider her rota köşesinde durduğu için etkisi küçük.
 - **Lider düşmesi yalnızca benzetimde denendi.** `fly_multi`'de bir İHA'nın hatası bütün uçuşu durduruyor (mevcut güvenlik davranışı). Takipçi tarafında "lider yok → yerinde bekle" kuralı var, ama uçuşta denenmedi.
-- **Yalnızca 2 İHA uçuşu var.** `fly_multi` iki İHA için yazılmış; 3+ İHA (V şekli) yalnızca benzetimde.
+- **Yalnızca 2 İHA uçuşu var.** `fly_multi` iki İHA için yazılmış; 3+ İHA (V şekli) yalnızca benzetimde. *(A8.3'te N İHA'ya genelleştirildi.)*
 - **Toplanma (F3) ve formasyonla dönüş (F4) yok.**
 - **`fake_mission` (uçuşsuz Gazebo çizimi) formasyonu göstermiyor.** *(A8.2c'de `--formation` eklendi.)*
 - **Haberleşme tek betik içinde.** Konum ve hız Board'dan, lider seçimi `comms.Bus`'tan geliyor. A9'da MAVLink'e taşınacak.
@@ -1472,6 +1472,50 @@ Kullanıcı isteği: (1) liderin formasyonla gidiş yolu ayrı çizgi, (2) CBBA 
 - **Yazı yönü sabit** (+x boyunca, kamera güneyden bakıyor). Kamera döndürülürse yazı ters ya da yan görünebilir.
 - **fake_mission'daki gidiş benzetimden**, PX4 dinamiği yok; zamanlar 4 kat hızlı.
 - **`live_markers` kapanınca** formasyon çizimleri de silinir (bütün grup); yeni atama mesajı da siler.
+
+### A8.3 — Uçuş tarafı N İHA'ya genelleştirildi (14 Aralık 2026; uçuşsuz denendi, Gazebo'da henüz uçulmadı)
+
+Kullanıcı isteği: formasyonu Gazebo'da 3 İHA ile göstermek. CBBA, ORCA, lider seçimi ve formasyon kodu zaten N İHA'lıydı; 2'ye bağlı olan `fly_multi`, uçuş öncesi mesafe kontrolü ve `fake_mission` idi.
+
+- **Kalkış noktası ve irtifa (bizim seçimimiz):** İHA i (1'den) → (0, 3(i−1)) ve ek irtifa 5(i−1) m. Mevcut düzenin (`params.SIM_START_SPACING_M` = 3 m, `SIM_ALT_STEP_M` = 5 m) devamı.
+  - Neden: komşu İHA'lar arasındaki kalkış aralığı 2 İHA'daki gibi kalır (yatay 3 m + dikey 5 m = 5,83 m 3B). Yeni bir değer seçilmedi.
+  - İHA-3 kalkışı (0, 6), uçuş irtifası 12,5 m. PX4: `-i 2`, MAVSDK portu 14542, Sistem ID 3. `uav_model --count 3` bunu zaten yapıyordu.
+- **fly_multi:**
+  - Elle atamada her İHA için bir `--uav`; CBBA'da `--n N`. Eski `--uav1/--uav2` 2 İHA için aynen çalışır.
+  - Bütün aşamalar N İHA için (bağlantı, hazırlık, arm, kalkış, irtifa, formasyon, görevler, iniş). Aynı görev iki İHA'ya verilirse herhangi bir çiftte yakalanır.
+- **Uçuş öncesi mesafe kontrolü** her İHA çifti için ayrı (`cbba_assign.phase_reports`); irtifa farkı çiftin katman farkı (İHA-1/İHA-3: 10 m). 2 İHA'da tek çift ve metin eskisiyle aynı.
+- **Formasyon:** 3 İHA'da V (`formation.slots`, A8.2), dar geçitte tek sıra (15 m ve 30 m geride), lider İHA-1.
+- **Renk:** İHA-3 yeşilden pembeye alındı. Yeşil, biten şeridin rengiyle karışıyordu (`viz_config` notu bunu bekliyordu).
+- **fake_mission:** `--n 3` (`--two`'yu içerir; 2'den fazla İHA yalnızca `--cbba` ile).
+
+**Hata düzeltmesi (A8.2b'den kalan):** `--formation --cbba` ile `fly_multi` uçuş öncesi kontrolde çöküyordu. Dağılma noktaları 15 m aralıklı olduğundan mesafe baştan 10 m'nin üstündeydi ve `describe_phases` boş değeri yazdıramıyordu. Komut A8.2b'den beri Gazebo'da çalıştırılmadığı için fark edilmemişti. Düzeltildi; testle gösteriliyor.
+
+**2 İHA davranışı değişmedi:** Değişiklikten önce ve sonra `fly_multi`'nin bağlantıya kadarki çıktısı ve `run.json` 4 durumda (elle, CBBA corrected, CBBA + formasyon, paper_compat + alt-step 6) karşılaştırıldı: **bayt bayt aynı.** Önceki çıktı hata düzeltmesinden sonra alındı. Ayrıca testler: `--uav1/--uav2` = `--uav --uav`; `alt_offsets(5) = [0, 5]`; çiftli kontrol 2 İHA'da eski metinle aynı; 2 İHA `run.json` biçimi; formasyonun sahte PX4 uçtan uca testi 2 ve 3 İHA ile.
+
+**3 İHA sonuçları (uçuşsuz, AC10, 8 görev, corrected):**
+- CBBA kalkıştan: İHA-1 [3, 41], İHA-2 [1, 2, 4], İHA-3 [25, 44, 43].
+- Formasyonla: giriş (38,62, 59,69), girişte tek sıra; dağılma noktaları (38,6, 59,7), (43,3, 45,5), (38,3, 32,4).
+- Dağılmadan CBBA: İHA-1 [44, 25], İHA-2 [1, 2, 3, 4], İHA-3 [43ᵗ, 41ᵗ]; rota süreleri 71,8 / 75,1 / 88,7 s.
+- Çiftli kontrol: üç çift de GÜVENLİ. En kısa mesafe 11,05 m (İHA-2/İHA-3); İHA-1/İHA-3 ile İHA-2/İHA-3 rotaları yatayda kesişiyor (irtifa farkı 10 m ve 5 m).
+- Formasyon benzetimi:
+  - Kurulum 18,2 s, varış 68,0 s.
+  - V → tek sıra 37. s'de, geçiş 10,1 s.
+  - Varışta hata 1,41 m; gidişte en yakın 3B mesafe 12,86 m; engel içine giriş yok.
+  - Dağılma tahmini benzetimdeki varıştan en çok 1,42 m farklı.
+  - Geçiş dışı V hatası 13,4 m: ilk rota köşesinde dıştaki takipçi geride kalıyor (2 İHA'da 5,6 m idi).
+- Uçuşsuz Gazebo çizimi (`fake_mission --n 3`, gerçek UDP + dinleyici): 3 rota, formasyon yolu, YAN YANA → TEK SIRA, 16 şerit olayı, uyarı yok.
+
+**Testler:** `tests/test_multi_n.py` (13 test) + `test_formation.py`'de uçtan uca test 2/3 İHA. Toplam 374 geçti, 2 atlandı.
+
+#### Etkileşimler ve sınırlar (neyi kapsamıyor)
+- **Gazebo'da uçulmadı.** 3 PX4 + Gazebo'nun gerçek zaman oranı (RTF) ve bellek kullanımı ölçülmedi. Tahmin: toplam ~2,5–4 GB, WSL'de 7,6 GiB var (CLAUDE.md §15).
+- **İHA-3 12,5 m'de**, görsel yasak bölge kutuları 12 m. Kutular "iki İHA'nın da üstünde" olsun diye seçilmişti (`viz_config.OBSTACLE_ZONE_HEIGHT_M`); İHA-3 kutuların hemen üstünden geçiyormuş gibi görünebilir (yalnızca görsel; fizik yok). Değiştirmek dünya dosyasını yeniden üretmeyi gerektirir; yapılmadı.
+- **Uçuş raporu (`tools.flight_report`) hâlâ 2 İHA'lık** (`--ulog1/--ulog2`). 3. İHA'nın kaydı rapora girmiyor.
+- **Elle atamada 3+ İHA için güvenli varsayılan atama yok.** `DEFAULT_ASSIGNMENT` 2 İHA'lık; `fake_mission`'da 3+ İHA yalnızca CBBA ile.
+- **Uçuş öncesi kontrol çiftleri ayrı ayrı değerlendiriyor.** Üç İHA'nın aynı anda aynı yere gelmesi ayrıca incelenmiyor; çiftler güvenliyse üçlü de güvenli sayılır (her çift ≥ eşik).
+- **Kalkış düzeni tek sıra (x = 0).** N büyüdükçe İHA'lar alanın batı kenarı boyunca kuzeye diziliyor; 5+ İHA'da kalkış noktaları görev şeritlerine yaklaşabilir (kontrol edilmedi).
+- **Bir İHA'da hata olursa** bütün İHA'lar için güvenli durdurma çalışır (2 İHA'daki kural, değişmedi).
+- **CBBA'nın iç kodu, D7 deneyleri ve lider seçimi değişmedi.**
 
 ### Test planı (kod yazılınca)
 

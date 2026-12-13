@@ -93,13 +93,37 @@ def phase_report(scenario_path, assignment, starts, reversed_flags=None, dz=0.0,
     return separation.check_phases(r[u1], r[u2], dz=dz)
 
 
-def describe_phases(rep):
+def phase_reports(scenario_path, assignment, starts, reversed_flags=None, offsets=None, inflate_m=None):
+    """N İHA (A8.3): her İHA çifti için check_phases. offsets: {iha: ek irtifa (m)}; dz = fark.
+
+    Döner: {(u, v): rapor} (u < v). 2 İHA'da tek çift = phase_report(..., dz=offsets[2] - offsets[1]).
+    """
+    r = planned_routes(scenario_path, assignment, starts, reversed_flags, inflate_m=inflate_m)
+    offsets = offsets or {u: 0.0 for u in r}
+    ids = sorted(r)
+    return {(u, v): separation.check_phases(r[u], r[v], dz=offsets[v] - offsets[u])
+            for k, u in enumerate(ids) for v in ids[k + 1:]}
+
+
+def describe_phase_reports(reps):
+    """2 İHA: describe_phases ile aynı metin. 3+ İHA: her çift kendi başlığıyla."""
+    if len(reps) == 1:
+        (u, v), rep = next(iter(reps.items()))
+        return describe_phases(rep, f"IHA-{u}", f"IHA-{v}")
+    return "\n".join(f"[IHA-{u} / IHA-{v}]\n" + "\n".join("  " + line for line in
+                                                         describe_phases(rep, f"IHA-{u}", f"IHA-{v}").splitlines())
+                     for (u, v), rep in sorted(reps.items()))
+
+
+def describe_phases(rep, name1="IHA-1", name2="IHA-2"):
     """İki satır: kalkış aşaması (bilgi) ve görev aşaması (eşik)."""
     thr = separation.MIN_SEPARATION_M
     take = (f"Kalkis asamasi (bilgi, esik uygulanmaz): yatay aralik {rep['takeoff_gap_m']:.2f} m, "
             "IHA'lar kalkis noktalarinin ustunde dikey yukselir")
     if rep["clear_t_s"] is None:
         clr = f"mesafe hic {thr:.0f} m'ye ulasmiyor (en kisa {rep['min_m']:.2f} m)"
+    elif rep["min_before_clear_m"] is None:      # görev başında zaten eşiğin üstünde (ör. --formation, A8.2b)
+        clr = f"baslangicta {thr:.0f} m'nin ustunde; en kisa {rep['min_after_clear_m']:.2f} m"
     else:
         clr = (f"{rep['clear_t_s']:.1f}. s'de {thr:.0f} m'yi geciyor; o ana kadar en kisa {rep['min_before_clear_m']:.2f} m, "
                f"sonra en kisa {rep['min_after_clear_m']:.2f} m")
@@ -107,7 +131,7 @@ def describe_phases(rep):
     mission = (f"Gorev asamasi: {head}: irtifa farki {rep['dz_m']:.1f} m, baslangic 3B {rep['d0_m']:.2f} m; {clr}; "
                f"yatayda kesisme {'VAR' if rep['crosses'] else 'yok'}")
     for x, y, t1, t2 in rep["crossings"]:
-        mission += f"\n  kesisme noktasi ({x:.2f}, {y:.2f}): IHA-1 {t1:.1f}. s, IHA-2 {t2:.1f}. s'de geciyor"
+        mission += f"\n  kesisme noktasi ({x:.2f}, {y:.2f}): {name1} {t1:.1f}. s, {name2} {t2:.1f}. s'de geciyor"
     return take + "\n" + mission
 
 

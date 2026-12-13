@@ -182,10 +182,12 @@ class FakeDrone:
         return (self.e + self.start[0], self.n + self.start[1])
 
 
-def test_formation_flight_end_to_end_fake_px4(monkeypatch):
+@pytest.mark.parametrize("n", [2, 3])                                 # A8.3: 3 İHA'da V şekli
+def test_formation_flight_end_to_end_fake_px4(monkeypatch, n):
     real_sleep = asyncio.sleep
     board = avoidance.Board()
-    drones = {sid: FakeDrone(sid, s, -2.5 - 5.0 * k) for k, (sid, s) in enumerate(zip((1, 2), starts(2)))}
+    sids = tuple(range(1, n + 1))
+    drones = {sid: FakeDrone(sid, s, -2.5 - 5.0 * k) for k, (sid, s) in enumerate(zip(sids, starts(n)))}
     clock = {"t": 0.0}
     track = {"min3d": math.inf, "max_err": 0.0}
 
@@ -196,9 +198,12 @@ def test_formation_flight_end_to_end_fake_px4(monkeypatch):
         else:
             dr.step(dt)
             board.update(dr.sid, dr.dataset(), (dr.ve, dr.vn), -dr.d)
-            a, b = drones[1], drones[2]
-            pa, pb = a.dataset(), b.dataset()
-            track["min3d"] = min(track["min3d"], math.sqrt(math.dist(pa, pb) ** 2 + (a.d - b.d) ** 2))
+            for i in sids:
+                for j in sids:
+                    if i < j:
+                        a, b = drones[i], drones[j]
+                        d3 = math.sqrt(math.dist(a.dataset(), b.dataset()) ** 2 + (a.d - b.d) ** 2)
+                        track["min3d"] = min(track["min3d"], d3)
         await real_sleep(0)
 
     monkeypatch.setattr(asyncio, "sleep", fake_sleep)
@@ -209,10 +214,10 @@ def test_formation_flight_end_to_end_fake_px4(monkeypatch):
     events = SimpleNamespace(sent=[])                                  # A8.2c: görselleştirme mesajları
     events.send_formation_path = lambda leader, path: events.sent.append(("path", leader, list(path)))
     events.send_formation_mode = lambda leader, mode, pos: events.sent.append(("mode", leader, mode))
-    uavs = [SimpleNamespace(prefix=f"[IHA{sid}] ", expected_system_id=sid, telemetry=drones[sid]) for sid in (1, 2)]
+    uavs = [SimpleNamespace(prefix=f"[IHA{sid}] ", expected_system_id=sid, telemetry=drones[sid]) for sid in sids]
     plans = {sid: {"offboard": drones[sid], "frame": fly_task.LocalFrame(0.0, 0.0, *drones[sid].start),
                    "board": board, "avoid": True, "obstacles": (), "down_m": drones[sid].d, "yaw_deg": 0.0}
-             for sid in (1, 2)}
+             for sid in sids}
 
     async def run():
         sh = formation_flight.Shared(uavs, board, OPEN_ENTRY, None, (), events=events)
@@ -232,8 +237,12 @@ def test_formation_flight_end_to_end_fake_px4(monkeypatch):
     assert leader == 1
     assert sh.arrived.is_set() and sh.assembled.is_set()
     assert math.dist(plans[1]["start"], OPEN_ENTRY) < fly_task.ARRIVAL_TOLERANCE_M + 0.1   # lider girişte
-    assert sh.errors[2] < 1.0                                                              # takipçi yerinde
-    assert math.dist(plans[2]["start"], OPEN_ENTRY) == pytest.approx(FORMATION_OFFSET_M, abs=1.0)
+    for sid in sids[1:]:
+        assert sh.errors[sid] < 1.0                                                        # takipçiler yerinde
+        assert math.dist(plans[sid]["start"], OPEN_ENTRY) == pytest.approx(FORMATION_OFFSET_M, abs=1.0)
+    if n == 3:                                     # V: iki takipçi liderin iki yanında, birbirinden ~21 m
+        assert math.dist(plans[2]["start"], plans[3]["start"]) == pytest.approx(
+            2 * FORMATION_OFFSET_M * math.sin(math.pi / 4), abs=1.5)
     assert track["min3d"] >= 5.8
     assert events.sent[0][0] == "path" and events.sent[0][1] == 1                          # lider yolu gönderildi
     assert events.sent[0][2][-1] == pytest.approx(OPEN_ENTRY)

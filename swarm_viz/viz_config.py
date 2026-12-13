@@ -44,7 +44,9 @@ MARKER_NAMESPACE = "swarm"                # Gazebo'daki işaretçi grubu; çık�
 MARKER_RATE_HZ = 5.0                      # işaret/iz güncelleme sıklığı (RTF'yi düşürmemek için düşük)
 MARKER_TIMEOUT_MS = 5                     # /marker tek yönlü (yanıt yok); kısa bekleme yeterli, 50/50 istek çizildi
 # İHA renkleri (Sistem ID -> RGB). 1 mavi, 2 turuncu (maket ve A0.1 paneliyle aynı); sonrası döngüyle.
-UAV_COLORS = {1: (0.30, 0.62, 1.00), 2: (1.00, 0.62, 0.26), 3: (0.30, 0.85, 0.45),
+# A8.3 (14 Aralık 2026): İHA-3 yeşilden PEMBEYE alındı; yeşil biten şeridin rengiyle (LANE_DONE_COLOR) karışıyordu.
+# LEGACY İHA-3 rengi: (0.30, 0.85, 0.45).
+UAV_COLORS = {1: (0.30, 0.62, 1.00), 2: (1.00, 0.62, 0.26), 3: (1.00, 0.40, 0.70),
               4: (0.85, 0.40, 0.95), 5: (1.00, 0.85, 0.25)}
 # İHA üstündeki işaret: 0,5 m'lik x500 sabit kamerada birkaç piksel kalıyor (kullanıcı denemesi, 26 Kasım 2026)
 # LEGACY (30 Kasım 2026): küre+çubuk kaldırıldı, yerine büyütülmüş İHA modeli (UAV_VISUAL_SCALE). Kullanılmıyor.
@@ -105,7 +107,7 @@ ROUTE_WIDTH_M = 0.2
 LANE_Z_M = 0.03                   # zemin; gri şeridin (0,01 m) üstü, daireden (0,05 m) altı
 LANE_ACTIVE_WIDTH_M = 0.5         # taranan şerit: İHA renginde
 LANE_DONE_WIDTH_M = 0.35          # biten şerit: yeşil
-LANE_DONE_COLOR = (0.20, 0.80, 0.25)   # not: İHA-3 rengine yakın; 3+ İHA'da İHA-3 rengi değişecek
+LANE_DONE_COLOR = (0.20, 0.80, 0.25)   # A8.3: İHA-3 artık pembe; yeşil yalnızca biten şerit
 
 # --- Formasyon (A8.2c; swarm_viz/route.py, label.py) ---
 # Liderin formasyonla gidiş yolu: görev rotasından ayırt edilsin diye NOKTALI (kısa çizgi, uzun boşluk) ve

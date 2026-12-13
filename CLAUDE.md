@@ -331,6 +331,41 @@ python -m swarm_sim.fly_multi ~/suruiha/scenarios/AC10_0000.json --uav1 1 2 3 4 
 
 - Uçuşsuz deneme: Terminal 0 + 4, sonra `python -m swarm_viz.fake_mission --two`.
 
+### Üç İHA, CBBA + formasyon (A8.3, 14 Aralık 2026; uçuşsuz denendi, Gazebo'da henüz uçulmadı)
+Her terminal ayrı; bir adım hazır olmadan sonrakine geçilmez. Terminal 0 (Gazebo) yukarıdakiyle aynı.
+
+```bash
+# Terminal 1 — üç büyük model: x500_vis_0 -> (0,0), x500_vis_1 -> (0,3), x500_vis_2 -> (0,6)
+cd ~/suruiha && source .venv/bin/activate
+python -m swarm_viz.uav_model --count 3
+
+# Terminal 2 — PX4, İHA-1 (.venv KAPALI): port 14540, Sistem ID 1
+cd ~/PX4-Autopilot
+PX4_SYS_AUTOSTART=4001 PX4_GZ_MODEL_NAME=x500_vis_0 PX4_GZ_NO_FOLLOW=1 ./build/px4_sitl_default/bin/px4 -i 0
+
+# Terminal 3 — PX4, İHA-2 (.venv KAPALI): port 14541, Sistem ID 2
+cd ~/PX4-Autopilot
+PX4_SYS_AUTOSTART=4001 PX4_GZ_MODEL_NAME=x500_vis_1 PX4_GZ_NO_FOLLOW=1 ./build/px4_sitl_default/bin/px4 -i 1
+
+# Terminal 4 — PX4, İHA-3 (.venv KAPALI): port 14542, Sistem ID 3
+cd ~/PX4-Autopilot
+PX4_SYS_AUTOSTART=4001 PX4_GZ_MODEL_NAME=x500_vis_2 PX4_GZ_NO_FOLLOW=1 ./build/px4_sitl_default/bin/px4 -i 2
+
+# Terminal 5 — canlı çizim (uçuştan ÖNCE); İHA-3 pembe
+cd ~/suruiha && source .venv/bin/activate
+python -m swarm_viz.live_markers
+
+# Terminal 6 — üç İHA'lı uçuş (üç PX4'te de "Ready for takeoff" görüldükten sonra)
+cd ~/suruiha && source .venv/bin/activate
+python -m swarm_sim.fly_multi ~/suruiha/scenarios/AC10_0000.json --cbba corrected --n 3 --tasks 1 2 3 4 25 44 43 41 --formation
+```
+
+- Uçuşsuz deneme: Terminal 0 + 5, sonra `python -m swarm_viz.fake_mission --n 3 --cbba corrected --tasks 1 2 3 4 25 44 43 41 --formation`.
+- **Kalkış (0,6) ve irtifa +10 m, bizim seçimimiz:** mevcut 3 m aralık düzeni (`params.SIM_START_SPACING_M`, İHA i → (0, 3(i−1))) ve 5 m irtifa katmanları (İHA i → +5(i−1) m) sürdürüldü. Komşu İHA'lar arasında kalkıştaki 3B aralık 2 İHA'daki gibi 5,83 m; İHA-1 ile İHA-3 arası 11,66 m. İHA-3 12,5 m'de uçar: 12 m'lik yarı saydam yasak bölge kutularının biraz üstünde görünür (yalnızca görsel).
+- Elle atama: her İHA için bir `--uav` (`--uav 1 2 3 4 --uav 25 44 43 41 --uav ...`). Eski `--uav1/--uav2` 2 İHA için aynen çalışır.
+- Formasyon: 3 İHA'da V (iki takipçi liderin 15 m sağ-arka ve sol-arkasında), dar geçitte tek sıra (15 m ve 30 m geride).
+- **Bellek (tahmin, ölçülmedi):** WSL'de 7,6 GiB bellek + 2 GiB takas var (`free -h`, 14 Aralık 2026). Tahmini kullanım: Gazebo sunucu + arayüz ~1–2 GB, PX4 başına ~0,1–0,2 GB (3 tane ~0,3–0,6 GB), Python betikleri (fly_multi + live_markers) ~0,3–0,5 GB, VS Code sunucusu ~0,5–1 GB. Toplam yaklaşık **2,5–4 GB**; sığması beklenir. Uçuş sırasında ölçmek için: `free -h` ve `ps -eo rss,args --sort=-rss | head -12` (RSS kB).
+
 ### İki İHA, CBBA ataması (A6.1, 8 Aralık 2026)
 Terminal 0–4 yukarıdakiyle aynı. Terminal 5'te elle atama yerine:
 ```bash
@@ -349,7 +384,7 @@ python -m swarm_sim.fly_multi ~/suruiha/scenarios/AC10_0000.json --cbba correcte
   En yeni iki .ulg otomatik seçilir (başka kayıt için `--ulog1 ... --ulog2 ...`). Şekiller `docs/figures/`, rapor kayıt klasöründe `report.txt`.
 - **ORCA engel kısıtı (A6.4, 9 Aralık 2026):** ORCA devredeyken engeller de kısıt olur (gerçek boyut + İHA yarıçapı, τ_engel = 3 s = v_max/a_max). Normal uçuşta engelden kaçınmayı geçiş yolu yapar. Görev başında İHA-1'in ~4,5 m geri gitmesi bilinen ORCA davranışı (bkz. `docs/cbba_plan.md` "9 Aralık 2026 uçuşu").
 - **Lider seçimi (A8.1, 12 Aralık 2026):** Bully (Garcia-Molina 1982), `swarm_core/leader.py` + ince mesaj arayüzü `swarm_core/comms.py` (A9'da MAVLink). A8.2 ile `fly_multi --formation` uçuşunda kullanılıyor. Ağ bölünmesinde iki lider çıkar (bilinen sınırlılık). Ayrıntı: `docs/cbba_plan.md` "A8.1".
-- **Formasyon (A8.2, 14 Aralık 2026; Gazebo'da henüz uçulmadı):** `--formation` ekle: kalkış → lider seçimi (Bully) → kurulum → alana formasyonla gidiş (lider–takipçi + Reynolds + ORCA) → her İHA CBBA görevlerine bulunduğu yerden. Örnek: `python -m swarm_sim.fly_multi ~/suruiha/scenarios/AC10_0000.json --cbba corrected --tasks 1 2 3 4 25 44 43 41 --formation`. Uçuşsuz benzetim: `python -m swarm_sim.formation ~/suruiha/scenarios/AC10_0000.json --n 2 --entry 30.76 67.5`. **A8.2b:** dar geçitte tek sıra (takipçi liderin izinde 15 m geride), açıkta yan yana (Desai 2001 / Das 2002 formasyon değişimi; eşikler bizim seçimimiz); `--formation` ile CBBA başlangıç noktası = dağılma noktası (giriş + formasyon yeri), iki atama da yazdırılır. Ayrıntı: `docs/cbba_plan.md` "A8.2", "A8.2b". **A8.2c (çizim):** live_markers liderin gidiş yolunu noktalı çizer, görev rotaları dağılma noktalarından başlar, şekil değişince terminalde `>>> Formasyon:` satırı ve zeminde "YAN YANA"/"TEK SIRA" yazısı. Uçuşsuz: `python -m swarm_viz.fake_mission --two --cbba corrected --tasks 1 2 3 4 25 44 43 41 --formation`.
+- **Formasyon (A8.2, 14 Aralık 2026; Gazebo'da henüz uçulmadı):** `--formation` ekle: kalkış → lider seçimi (Bully) → kurulum → alana formasyonla gidiş (lider–takipçi + Reynolds + ORCA) → her İHA CBBA görevlerine bulunduğu yerden. Örnek: `python -m swarm_sim.fly_multi ~/suruiha/scenarios/AC10_0000.json --cbba corrected --tasks 1 2 3 4 25 44 43 41 --formation`. Uçuşsuz benzetim: `python -m swarm_sim.formation ~/suruiha/scenarios/AC10_0000.json --n 2 --entry 30.76 67.5`. **A8.2b:** dar geçitte tek sıra (takipçi liderin izinde 15 m geride), açıkta yan yana (Desai 2001 / Das 2002 formasyon değişimi; eşikler bizim seçimimiz); `--formation` ile CBBA başlangıç noktası = dağılma noktası (giriş + formasyon yeri), iki atama da yazdırılır. Ayrıntı: `docs/cbba_plan.md` "A8.2", "A8.2b". **A8.2c (çizim):** live_markers liderin gidiş yolunu noktalı çizer, görev rotaları dağılma noktalarından başlar, şekil değişince terminalde `>>> Formasyon:` satırı ve zeminde "YAN YANA"/"TEK SIRA" yazısı. Uçuşsuz: `python -m swarm_viz.fake_mission --two --cbba corrected --tasks 1 2 3 4 25 44 43 41 --formation`. **A8.3:** N İHA (`--n 3`, `--uav` ×N); 3 İHA başlatma sırası yukarıda.
 - **ORCA sonrası dönüş (A6.5, 12 Aralık 2026):** ORCA bitince düz gidiş engele r'den yakınsa İHA bulunduğu yerden sıradaki noktaya geçiş yolu planlayıcısıyla (0,92 m pay) engelden kaçan yolu izler; çıktıda "ORCA sonrasi donus" satırı görünür. Sınırlar: `docs/cbba_plan.md` "A6.5".
 - **Gerçek zamanlı çarpışma önleme (A6.2):** görev uçuşunda ORCA katmanı varsayılan AÇIK (`swarm_sim/avoidance.py`); İHA'lar birbirini MAVLink telemetrisinden izler, yaklaşınca hız ayarlanır. Çıktıda "Carpisma onleme BASLADI / bitti" satırları görünür. `--no-avoid` yalnızca karşılaştırma için. `--allow-close` kaldırıldı.
 - **SINIRLILIK (A6.2'ye kadar): Çarpışmadan kaçınma yoktu; elle atamada artık ORCA katmanı da çalışır.** İki İHA aynı irtifada uçar; güvenlik yalnızca görev seçimine dayanır. Yeni bir elle atama yapılmadan önce rotaların kesişmediği ve birbirinden uzak kaldığı kontrol edilmeli (`tests/test_fly_multi.py`'deki hesap). Güney şeritleri (83–80) bu yüzden reddedildi: İHA-1'in çaprazını kesiyor, mesafe ~1 m'ye iniyor. CBBA ataması da bu koşulu kendiliğinden sağlamaz; tezde sınırlılık olarak yazılacak.
