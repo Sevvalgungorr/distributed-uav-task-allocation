@@ -1509,7 +1509,7 @@ Kullanıcı isteği: formasyonu Gazebo'da 3 İHA ile göstermek. CBBA, ORCA, lid
 
 #### Etkileşimler ve sınırlar (neyi kapsamıyor)
 - **Gazebo'da uçulmadı.** 3 PX4 + Gazebo'nun gerçek zaman oranı (RTF) ve bellek kullanımı ölçülmedi. Tahmin: toplam ~2,5–4 GB, WSL'de 7,6 GiB var (CLAUDE.md §15).
-- **İHA-3 12,5 m'de**, görsel yasak bölge kutuları 12 m. Kutular "iki İHA'nın da üstünde" olsun diye seçilmişti (`viz_config.OBSTACLE_ZONE_HEIGHT_M`); İHA-3 kutuların hemen üstünden geçiyormuş gibi görünebilir (yalnızca görsel; fizik yok). Değiştirmek dünya dosyasını yeniden üretmeyi gerektirir; yapılmadı.
+- **İHA-3 12,5 m'de**, görsel yasak bölge kutuları 12 m. Kutular "iki İHA'nın da üstünde" olsun diye seçilmişti (`viz_config.OBSTACLE_ZONE_HEIGHT_M`); İHA-3 kutuların hemen üstünden geçiyormuş gibi görünebilir (yalnızca görsel; fizik yok). Değiştirmek dünya dosyasını yeniden üretmeyi gerektirir; yapılmadı. *(A8.4: yükseklik İHA sayısına göre otomatik, `make_world --uavs 3` → 17 m; pay 4,5 m eski 12 m seçiminden türetildi, bizim seçimimiz, görselleştirme.)*
 - **Uçuş raporu (`tools.flight_report`) hâlâ 2 İHA'lık** (`--ulog1/--ulog2`). 3. İHA'nın kaydı rapora girmiyor.
 - **Elle atamada 3+ İHA için güvenli varsayılan atama yok.** `DEFAULT_ASSIGNMENT` 2 İHA'lık; `fake_mission`'da 3+ İHA yalnızca CBBA ile.
 - **Uçuş öncesi kontrol çiftleri ayrı ayrı değerlendiriyor.** Üç İHA'nın aynı anda aynı yere gelmesi ayrıca incelenmiyor; çiftler güvenliyse üçlü de güvenli sayılır (her çift ≥ eşik).

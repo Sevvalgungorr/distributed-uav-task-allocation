@@ -12,7 +12,22 @@ OBSTACLE_HEIGHT_M = 1.0   # görselleştirme ayarı; 2,5 m uçuş irtifasından 
 # Engel = YASAK BÖLGE (9 Aralık 2026, kullanıcı kararı). BİZİM SEÇİMİMİZ (görselleştirme): yükseklik iki
 # İHA'nın uçuş irtifasından da yüksek (İHA-1 2,5 m PX4 kalkış irtifası, İHA-2 2,5 + 5 = 7,5 m), yarı saydam
 # (arkadaki İHA ve iz görünsün), gölgesiz. YALNIZCA görsel: <collision> yok, fizik değişmez.
-OBSTACLE_ZONE_HEIGHT_M = 12.0
+OBSTACLE_ZONE_HEIGHT_M = 12.0   # 2 İHA'daki değer; A8.4'ten beri obstacle_zone_height(n) ile hesaplanır
+# A8.4 (14 Aralık 2026): yükseklik İHA SAYISINA göre otomatik. BİZİM SEÇİMİMİZ (görselleştirme):
+#   yükseklik = en yüksek uçuş irtifası + pay = PX4 kalkış irtifası + (n − 1)·SIM_ALT_STEP_M + OBSTACLE_ZONE_MARGIN_M
+#   pay = 12 − 7,5 = 4,5 m: 2 İHA'daki 12 m değişmesin diye eski seçimden türetildi. 3 İHA -> 17 m.
+PX4_TAKEOFF_ALT_M = 2.5          # PX4 varsayılanı (get_takeoff_altitude, CLAUDE.md §9); yalnızca bu hesap için
+OBSTACLE_ZONE_MARGIN_M = 4.5
+
+
+def obstacle_zone_height(n_uavs=2, alt_step_m=None):
+    """Yasak bölge kutusunun yüksekliği (m): n İHA'nın en yüksek uçuş irtifasının OBSTACLE_ZONE_MARGIN_M üstü."""
+    if alt_step_m is None:
+        from swarm_core.params import SIM_ALT_STEP_M
+        alt_step_m = SIM_ALT_STEP_M
+    return PX4_TAKEOFF_ALT_M + (max(1, int(n_uavs)) - 1) * alt_step_m + OBSTACLE_ZONE_MARGIN_M
+
+
 OBSTACLE_ZONE_TRANSPARENCY = 0.55  # SDF <transparency>: 0 = opak, 1 = görünmez
 OBSTACLE_INSET_M = 0.5    # görselleştirme ayarı; engel kenarındaki şeritler blokların altında kalmasın
 OBSTACLE_COLOR = (0.62, 0.60, 0.56)  # beton grisi

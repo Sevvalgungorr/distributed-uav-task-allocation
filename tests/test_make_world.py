@@ -173,3 +173,16 @@ def test_altitude_line_from_trail_to_uav():
     assert m.material.diffuse.a == pytest.approx(cfg.ALT_LINE_ALPHA)
     assert lm.altitude_line(2, 10.0, 20.0, 0.1).action == Marker.DELETE_MARKER
     assert len(set(lm.marker_ids(1).values())) == len(lm.marker_ids(1))
+
+
+def test_obstacle_zone_height_follows_uav_count():
+    """A8.4: yükseklik İHA sayısına göre; 2 İHA'da eski 12 m, 3 İHA'da 17 m (İHA-3 12,5 m'nin 4,5 m üstü)."""
+    from swarm_core.params import SIM_ALT_STEP_M
+    assert cfg.obstacle_zone_height(2) == cfg.OBSTACLE_ZONE_HEIGHT_M == 12.0
+    assert cfg.obstacle_zone_height(3) == 17.0
+    for n in (1, 2, 3, 5):
+        top = cfg.PX4_TAKEOFF_ALT_M + (n - 1) * SIM_ALT_STEP_M
+        assert cfg.obstacle_zone_height(n) > top
+    w3, _ = build_world(SCENARIO, n_uavs=3)
+    hs = {float(v.find("geometry/polyline/height").text) for v in _visuals(w3, "obstacle_")}
+    assert hs == {17.0}

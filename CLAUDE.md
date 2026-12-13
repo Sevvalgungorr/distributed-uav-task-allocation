@@ -301,7 +301,7 @@ cd ~/suruiha && source .venv/bin/activate
 python -m swarm_sim.fly_task ~/suruiha/scenarios/AC10_0000.json --tasks 1 2 3 4
 ```
 
-- Dünya dosyası yoksa ya da senaryo değiştiyse: `python -m swarm_viz.make_world ~/suruiha/scenarios/AC10_0000.json`.
+- Dünya dosyası yoksa ya da senaryo değiştiyse: `python -m swarm_viz.make_world ~/suruiha/scenarios/AC10_0000.json`. 3 İHA için `--uavs 3` ekle (A8.4).
 - **9 Aralık 2026'dan beri** engeller 12 m yarı saydam yasak bölge (görselleştirme, collision yok); eski 1 m görünüm: `--low-obstacles`. Bu değişiklikten önce üretilmiş dünya dosyası için `make_world` yeniden çalıştırılmalı ve Gazebo yeniden açılmalı. `live_markers` İHA'dan izine dikey irtifa çizgisi çizer (`--no-alt-line` ile kapanır).
 - Büyük İHA istenmezse Terminal 1 atlanır; Terminal 2'de `PX4_GZ_MODEL_NAME=x500_vis_0` yerine `PX4_SIM_MODEL=gz_x500` yazılır.
 ### İki İHA, elle atama (A0.4.2) — 3 Aralık 2026'da bu sırayla başarıyla uçuldu
@@ -334,6 +334,13 @@ python -m swarm_sim.fly_multi ~/suruiha/scenarios/AC10_0000.json --uav1 1 2 3 4 
 ### Üç İHA, CBBA + formasyon (A8.3, 14 Aralık 2026; uçuşsuz denendi, Gazebo'da henüz uçulmadı)
 Her terminal ayrı; bir adım hazır olmadan sonrakine geçilmez. Terminal 0 (Gazebo) yukarıdakiyle aynı.
 
+**Bir kez, Gazebo'yu açmadan önce (A8.4):** 3 İHA için dünya dosyasını yeniden üret (engel sütunları 17 m; İHA-3 12,5 m'de uçar). Gazebo açıksa kapatıp yeniden açın.
+```bash
+cd ~/suruiha && source .venv/bin/activate
+python -m swarm_viz.make_world ~/suruiha/scenarios/AC10_0000.json --uavs 3
+```
+- Yükseklik = en yüksek uçuş irtifası + 4,5 m (bizim seçimimiz, görselleştirme): 2 İHA 12 m (eski dosyayla bayt bayt aynı), 3 İHA 17 m. 2 İHA'ya dönmek için `--uavs 2` (ya da seçeneksiz). 17 m'lik dünya 2 İHA ile de kullanılabilir (yalnızca görsel).
+
 ```bash
 # Terminal 1 — üç büyük model: x500_vis_0 -> (0,0), x500_vis_1 -> (0,3), x500_vis_2 -> (0,6)
 cd ~/suruiha && source .venv/bin/activate
@@ -361,7 +368,7 @@ python -m swarm_sim.fly_multi ~/suruiha/scenarios/AC10_0000.json --cbba correcte
 ```
 
 - Uçuşsuz deneme: Terminal 0 + 5, sonra `python -m swarm_viz.fake_mission --n 3 --cbba corrected --tasks 1 2 3 4 25 44 43 41 --formation`.
-- **Kalkış (0,6) ve irtifa +10 m, bizim seçimimiz:** mevcut 3 m aralık düzeni (`params.SIM_START_SPACING_M`, İHA i → (0, 3(i−1))) ve 5 m irtifa katmanları (İHA i → +5(i−1) m) sürdürüldü. Komşu İHA'lar arasında kalkıştaki 3B aralık 2 İHA'daki gibi 5,83 m; İHA-1 ile İHA-3 arası 11,66 m. İHA-3 12,5 m'de uçar: 12 m'lik yarı saydam yasak bölge kutularının biraz üstünde görünür (yalnızca görsel).
+- **Kalkış (0,6) ve irtifa +10 m, bizim seçimimiz:** mevcut 3 m aralık düzeni (`params.SIM_START_SPACING_M`, İHA i → (0, 3(i−1))) ve 5 m irtifa katmanları (İHA i → +5(i−1) m) sürdürüldü. Komşu İHA'lar arasında kalkıştaki 3B aralık 2 İHA'daki gibi 5,83 m; İHA-1 ile İHA-3 arası 11,66 m. İHA-3 12,5 m'de uçar; dünya `--uavs 3` ile üretilmezse 12 m'lik yasak bölge kutularının üstünde görünür (yalnızca görsel).
 - Elle atama: her İHA için bir `--uav` (`--uav 1 2 3 4 --uav 25 44 43 41 --uav ...`). Eski `--uav1/--uav2` 2 İHA için aynen çalışır.
 - Formasyon: 3 İHA'da V (iki takipçi liderin 15 m sağ-arka ve sol-arkasında), dar geçitte tek sıra (15 m ve 30 m geride).
 - **Bellek (tahmin, ölçülmedi):** WSL'de 7,6 GiB bellek + 2 GiB takas var (`free -h`, 14 Aralık 2026). Tahmini kullanım: Gazebo sunucu + arayüz ~1–2 GB, PX4 başına ~0,1–0,2 GB (3 tane ~0,3–0,6 GB), Python betikleri (fly_multi + live_markers) ~0,3–0,5 GB, VS Code sunucusu ~0,5–1 GB. Toplam yaklaşık **2,5–4 GB**; sığması beklenir. Uçuş sırasında ölçmek için: `free -h` ve `ps -eo rss,args --sort=-rss | head -12` (RSS kB).
