@@ -22,8 +22,12 @@ from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 LOG_ROOT = PROJECT_ROOT / "logs"
-CSV_FIELDS = ("uav", "event", "px4_time_s", "mono_s", "wall_time", "x", "y", "alt")
+CSV_FIELDS = ("uav", "event", "px4_time_s", "mono_s", "wall_time", "x", "y", "alt", "value")
 EVENTS = ("armed", "mission_start", "orca_start", "orca_end", "mission_end")   # mission_start: görev aşaması başı
+# A8.5 (14 Aralık 2026): formasyon aşaması (fly_multi --formation). value sütunu: formation_mode'da "yan"/"sira",
+# formation_err'de takipçinin formasyon hatası (m, saniyede bir). Eski kayıtlarda value sütunu yok (okuma etkilenmez).
+FORMATION_EVENTS = ("formation_start", "formation_assembled", "formation_mode", "formation_err", "formation_end")
+EVENTS = EVENTS + FORMATION_EVENTS
 
 
 class Px4Clock:
@@ -68,7 +72,7 @@ class FlightLog:
         with open(self.dir / "run.json", "w") as f:
             json.dump(info, f, indent=2, ensure_ascii=False)
 
-    def event(self, uav, event, clock=None, p=None, alt=None, mono=None):
+    def event(self, uav, event, clock=None, p=None, alt=None, mono=None, value=None):
         if event not in EVENTS:
             raise ValueError(f"bilinmeyen olay {event!r} (izin verilenler: {EVENTS})")
         mono = time.monotonic() if mono is None else mono
@@ -76,7 +80,8 @@ class FlightLog:
         row = (int(uav), event, "" if px4 is None else f"{px4:.3f}", f"{mono:.3f}",
                datetime.now().isoformat(timespec="milliseconds"),
                "" if p is None else f"{p[0]:.3f}", "" if p is None else f"{p[1]:.3f}",
-               "" if alt is None else f"{alt:.3f}")
+               "" if alt is None else f"{alt:.3f}",
+               "" if value is None else (f"{value:.3f}" if isinstance(value, float) else str(value)))
         with open(self.csv_path, "a", newline="") as f:       # her satır hemen diske (uçuş yarıda kesilse de kalsın)
             csv.writer(f).writerow(row)
         return row
@@ -90,6 +95,7 @@ def read_events(csv_path):
             for k in ("px4_time_s", "mono_s", "x", "y", "alt"):
                 r[k] = float(r[k]) if r.get(k) not in (None, "") else None
             r["uav"] = int(r["uav"])
+            r["value"] = r.get("value") or None                 # A8.5; eski kayıtta sütun yok
             out.append(r)
     return out
 

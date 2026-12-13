@@ -1510,12 +1510,45 @@ Kullanıcı isteği: formasyonu Gazebo'da 3 İHA ile göstermek. CBBA, ORCA, lid
 #### Etkileşimler ve sınırlar (neyi kapsamıyor)
 - **Gazebo'da uçulmadı.** 3 PX4 + Gazebo'nun gerçek zaman oranı (RTF) ve bellek kullanımı ölçülmedi. Tahmin: toplam ~2,5–4 GB, WSL'de 7,6 GiB var (CLAUDE.md §15).
 - **İHA-3 12,5 m'de**, görsel yasak bölge kutuları 12 m. Kutular "iki İHA'nın da üstünde" olsun diye seçilmişti (`viz_config.OBSTACLE_ZONE_HEIGHT_M`); İHA-3 kutuların hemen üstünden geçiyormuş gibi görünebilir (yalnızca görsel; fizik yok). Değiştirmek dünya dosyasını yeniden üretmeyi gerektirir; yapılmadı. *(A8.4: yükseklik İHA sayısına göre otomatik, `make_world --uavs 3` → 17 m; pay 4,5 m eski 12 m seçiminden türetildi, bizim seçimimiz, görselleştirme.)*
-- **Uçuş raporu (`tools.flight_report`) hâlâ 2 İHA'lık** (`--ulog1/--ulog2`). 3. İHA'nın kaydı rapora girmiyor.
+- **Uçuş raporu (`tools.flight_report`) hâlâ 2 İHA'lık** (`--ulog1/--ulog2`). 3. İHA'nın kaydı rapora girmiyor. *(A8.5'te N İHA'ya genelleştirildi.)*
 - **Elle atamada 3+ İHA için güvenli varsayılan atama yok.** `DEFAULT_ASSIGNMENT` 2 İHA'lık; `fake_mission`'da 3+ İHA yalnızca CBBA ile.
 - **Uçuş öncesi kontrol çiftleri ayrı ayrı değerlendiriyor.** Üç İHA'nın aynı anda aynı yere gelmesi ayrıca incelenmiyor; çiftler güvenliyse üçlü de güvenli sayılır (her çift ≥ eşik).
 - **Kalkış düzeni tek sıra (x = 0).** N büyüdükçe İHA'lar alanın batı kenarı boyunca kuzeye diziliyor; 5+ İHA'da kalkış noktaları görev şeritlerine yaklaşabilir (kontrol edilmedi).
 - **Bir İHA'da hata olursa** bütün İHA'lar için güvenli durdurma çalışır (2 İHA'daki kural, değişmedi).
 - **CBBA'nın iç kodu, D7 deneyleri ve lider seçimi değişmedi.**
+
+### A8.5 — Uçuş raporu N İHA ve formasyon aşaması (14 Aralık 2026; sentetik kayıtla denendi, gerçek 3 İHA uçuşu yok)
+
+Kullanıcı isteği: `tools.flight_report`'u N İHA'ya genelleştirmek ve formasyon aşamasını ayrı raporlamak.
+
+- **N İHA:** her İHA için engel girişi (gerçek boyut), rota sapması (takip hatası), yol uzunluğu, ORCA aralıkları; her İHA ÇİFTİ için aşamalı mesafe kontrolü (separation.check_phases kuralı). Kayıtlar: `--ulogs` (sırayla) ya da her İHA için `rootfs/<i-1>` altındaki en yeni .ulg.
+- **Formasyon kaydı:** `fly_multi --formation` uçuş kaydına (`orca_events.csv`) yeni olaylar yazar:
+  - `formation_start` / `formation_end`: her İHA.
+  - `formation_assembled`: lider.
+  - `formation_mode`: lider; yeni `value` sütununda "yan"/"sira" ve liderin konumu.
+  - `formation_err`: her takipçi, saniyede bir; denetleyicinin ölçtüğü hata.
+  - Eski kayıtlar (value sütunu yok) okunmaya devam eder.
+- **Formasyon bölümü:**
+  - Kurulum ve gidiş süreleri, şekil değişimleri (zaman, şekil, yer).
+  - Takipçi başına formasyon hatası: ortalama, %95, en büyük, şekil değişimi dışı en büyük, varışta. "Şekil değişimi dışı" tanımı benzetimdekiyle aynı: değişimden hata yeniden < 1 m olana kadarki ölçümler hariç.
+  - Gidişte çift çift en kısa 3B mesafe.
+  - Şekil `<ad>_formation.png`: takipçi başına hata (İHA rengi), tek sıra aralıkları soluk sarı, 1 m çizgisi.
+- **Formasyon uçuşunda görev rotaları** dağılma noktalarından (run.json `formation_plan`) çizilir; yukarıdan bakışta dağılma noktası eşkenar dörtgenle gösterilir. Takip hatası yalnızca görev aşamasında (`mission_start` → `mission_end`) ölçülür, çünkü formasyon gidişi görev rotası değildir. Mesafe bölümünde görev öncesi aşamanın adı "Kalkis + formasyon asamasi" olur.
+- **Renk:** İHA-3 `#d6458f` (pembe). Doğrulama betiği Node.js istiyor, makinede yok; aynı ölçüler Python'da hesaplandı (Machado 2009 benzetimi + OKLab ΔE×100, betiğin eşikleri):
+  - Mavi/turuncu/pembe/ORCA kırmızısı her çiftte normal görüş ≥ 17,1 (eşik 15), protan/deutan ≥ 13,1 (hedef 8).
+  - Tritan en düşük 7,0 (turuncu–pembe; betikte yalnızca raporlanan kontrol); efsane ve etiketler kimliği ayrıca taşır.
+  - Mor `#9d4fd0` mavi ile deutan 3,1 verdiği için seçilmedi.
+  - 4+ İHA için doğrulanmış renk yok (gri).
+- **2 İHA davranışı değişmedi:** gerçek 9 Aralık 2026 uçuşunda (`docs/evidence/flight_2026-12-09`, aynı iki .ulg) rapor metni ve iki şekil (PNG) değişiklikten önce ve sonra **bayt bayt aynı**.
+- **Sentetik 3 İHA uçuşu** (`tests/test_flight_report_n.py`, 6 test): kalkış → engelden kaçan yolla dağılma noktalarına gidiş → CBBA rotaları; olaylar fly_multi'nin yazacağı gibi. Rapor 3 çift, 3 İHA ve formasyon bölümünü veriyor. Ölçümün boş olmadığı da gösteriliyor: engelden kaçmayan düz gidiş 7,6 m engel girişi olarak yakalanıyor.
+
+#### Etkileşimler ve sınırlar (neyi kapsamıyor)
+- **Gerçek 3 İHA uçuşu ve gerçek formasyon kaydı yok.** Bölüm yalnızca sentetik kayıtla denendi. Gazebo uçuşunda olay zamanlaması (PX4 saati) ilk kez sınanacak.
+- **Formasyon hatası uçuştaki denetleyicinin kendi ölçümü** (Board'daki konumlarla, saniyede bir). .ulg'den bağımsız olarak yeniden hesaplanmıyor; hedef konum (ψ, iz, şekil) kayıtta yok.
+- **Lider uçuş sırasında değişirse** (düşerse) bölüm ilk lideri gösterir; lider değişimi kaydedilmiyor.
+- **Yukarıdan bakışta formasyon gidişi ayrı renkte değil** (uçulan iz İHA renginde, bütün uçuş). Gidişin ne zaman olduğu formasyon şeklinde ve mesafe şeklindeki gri aralıkta görülür.
+- **Mesafe şekli 3+ İHA'da yalnızca 3B mesafeyi çiziyor** (yatay mesafe çizilmiyor; okunurluk için). 2 İHA'da eskisi gibi ikisi de var.
+- **4+ İHA'da renkler gri** (doğrulanmış palet yok); kimlik efsane ve etiketlerle.
 
 ### Test planı (kod yazılınca)
 

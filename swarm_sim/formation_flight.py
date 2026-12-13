@@ -52,6 +52,7 @@ class Shared:
         self.corridor, self.trail, self.mode = fm.Corridor(obstacles), fm.Trail(), fm.YAN   # A8.2b
         self.modes = []
         self.events = events          # A8.2c: MissionEventSender (görselleştirme); None -> gönderilmez
+        self.leader_log = None        # A8.5: liderin uçuş kaydı fonksiyonu (şekil değişimi için)
 
     def now(self):
         return time.monotonic()
@@ -105,6 +106,8 @@ def _update_mode(sh, p_leader):
         print(f"  Formasyon: {'yan yana' if new == fm.YAN else 'tek sira (dar gecit)'}")
         if sh.events is not None:
             sh.events.send_formation_mode(sh.leader_sid() or 0, new, p_leader)
+        if sh.leader_log is not None:                       # A8.5: uçuş kaydına
+            sh.leader_log("formation_mode", p_leader, value=new)
     sh.mode = new
 
 
@@ -128,6 +131,8 @@ async def leader_leg(uav, plan, sh, offboard):
         await _hold_alt_send(raw, uav.telemetry, (0.0, 0.0), plan["down_m"], plan["yaw_deg"])
         await asyncio.sleep(DT)
     print(f"  {tag}Formasyon kuruldu ({sh.now() - t0:.1f} s); alana gidis basliyor")
+    if sh.leader_log is not None:
+        sh.leader_log("formation_assembled", here)
     v_cmd, step = 0.0, 0
     while sh.path:                                         # 5c: gidiş
         p, v, _ = avoidance.ned_to_state(await uav.telemetry.position_velocity_ned(), frame)
@@ -154,7 +159,7 @@ async def leader_leg(uav, plan, sh, offboard):
     print(f"  {tag}Lider giris noktasina vardi; formasyon birakiliyor")
 
 
-async def follower_leg(uav, plan, sh, offboard, leader):
+async def follower_leg(uav, plan, sh, offboard, leader, logf=None):
     tag, sid = uav.prefix, uav.expected_system_id
     step, detour, worst = 0, None, 0.0
     while not sh.arrived.is_set():
@@ -180,6 +185,8 @@ async def follower_leg(uav, plan, sh, offboard, leader):
             sh.assembled.set()
         if sh.assembled.is_set():
             worst = max(worst, err)
+        if logf is not None and step % SETPOINT_RATE_HZ == 0:          # A8.5: saniyede bir uçuş kaydına
+            logf("formation_err", st[sid][0], value=float(err))
         if step % (5 * SETPOINT_RATE_HZ) == 0:
             print(f"  {tag}formasyon hatasi {err:.2f} m" + (" (dolasma)" if detour else ""))
         await _hold_alt_send(offboard, uav.telemetry, pref, plan["down_m"], plan["yaw_deg"])
@@ -197,10 +204,19 @@ async def formation_leg(uav, plan, sh):
                                           VelocityNedYaw, uav.prefix, enabled=plan["avoid"] and leader != sid,
                                           obstacles=plan.get("obstacles", ()), env=sh.env)
     plan["board"].set_cooperative(sid, plan["avoid"] and leader != sid)
+    log, clock = plan.get("log"), plan.get("clock")
+    logf = None
+    if log is not None:                                                # A8.5: formasyon olayları uçuş kaydına
+        def logf(ev, p=None, value=None):
+            log.event(sid, ev, clock, p, None, value=value)
+        logf("formation_start", plan["board"].state.get(sid, (None,))[0])
     if leader == sid:
+        sh.leader_log = logf
         await leader_leg(uav, plan, sh, offboard)
     else:
-        await follower_leg(uav, plan, sh, offboard, leader)
+        await follower_leg(uav, plan, sh, offboard, leader, logf)
     if offboard.activations:
         print(f"  {uav.prefix}Formasyonda ORCA {offboard.activations} kez devreye girdi.")
     plan["start"] = plan["board"].state[sid][0]
+    if logf is not None:
+        logf("formation_end", plan["start"])
