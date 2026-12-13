@@ -18,6 +18,7 @@ Ek ölçütler (kullanıcı isteği, 9 Aralık 2026) — koşuları YENİDEN ÇA
 
 import json
 import math
+import textwrap
 from itertools import combinations
 from pathlib import Path
 
@@ -178,19 +179,21 @@ def plot_messages(rows, path, title):
     fig, ax = plt.subplots(figsize=(6.4, 4.2), dpi=150)
     ns, ms = [r["n_uav"] for r in rows], [r["messages"] for r in rows]
     ax.plot(ns, ms, color=UAV_BLUE, lw=2, marker="o", ms=7, mec="white", mew=2, zorder=3)
-    for r in rows:
+    for k, r in enumerate(rows):
+        first = k == 0                                   # ilk nokta eksene yakın: ortala; diğerleri çizginin solunda
         ax.annotate(f"{r['messages']:,} mesaj\n{r['rounds']} tur".replace(",", "."), (r["n_uav"], r["messages"]),
-                    xytext=(0, 10), textcoords="offset points", ha="center", color=INK, fontsize=8)
+                    xytext=(0, 12) if first else (-8, 10), textcoords="offset points",
+                    ha="center" if first else "right", color=INK, fontsize=8)
     ax.set_xticks(ns)
     ax.set_xlabel("İHA sayısı", color=INK)
     ax.set_ylabel("Gönderilen mesaj sayısı (tur × N × (N−1))", color=INK)
     ax.set_ylim(0, max(ms) * 1.25)
     ax.set_xlim(min(ns) - 0.6, max(ns) + 0.6)
     _style(ax)
-    ax.set_title(title, color=INK, fontsize=10, loc="left")
+    ax.set_title(textwrap.fill(title, 62), color=INK, fontsize=10, loc="left")   # uzun başlık sağdan kesilmesin
     fig.tight_layout()
     path.parent.mkdir(parents=True, exist_ok=True)
-    fig.savefig(path)
+    fig.savefig(path, bbox_inches="tight", pad_inches=0.15)                # kenardaki yazılar kesilmesin
     plt.close(fig)
 
 

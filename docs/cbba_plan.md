@@ -1658,7 +1658,9 @@ Kayıt: `docs/evidence/flight_2026-12-09/` (run.json, orca_events.csv, report.tx
   - Bir oturum kesintisinde kaydedilmemiş sonuçlar kaybolmuştu. Bu yüzden 1 ve 2 İHA yeniden koşuluyor.
   - Yeniden koşunun ilk koşuyla aynı çıkması gerekiyor (1 İHA 1812,6 s / 1 tur; 2 İHA 1075,5 s / 65 tur). CBBA deterministik; bu bir tekrarlanabilirlik kontrolüdür.
 
-**D7 ara sonuçlar (12 Aralık 2026; 6 İHA koşusu `ana_n6` sürüyor).**
+**D7 sonuçlar (14 Aralık 2026: 22/22 koşu bitti; `ana_n6` 13 Aralık'ta 338 turda bitti, makespan 440,1 s).** Getiri 4 → 6 İHA'da azalıyor (verim 0,84 → 0,69; eklenen İHA başına kazanç 268 s → 49 s); 6 İHA'da kaybın ~78 s'si yük dengesizliğinden, ~60 s'si tekrarlanan kalkış–dönüş yolundan. Ayrıntı `docs/evidence/d7/yorum.md`.
+
+*12 Aralık ara notu (tarihçe):*
 - Tam tablo: `docs/evidence/d7/results.md`. Şekiller: `docs/figures/d7_makespan.png`, `docs/figures/d7_messages.png`.
 - 22 koşudan 21'i bitti.
 - `ana_n6` 10 Aralık'ta 65. turdayken bilgisayar kapandı ve koşu baştan başladı (ara kayıt yok, aşağıya bakın).

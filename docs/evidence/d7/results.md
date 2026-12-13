@@ -7,8 +7,6 @@ Bizim genişletmemiz (makalede yok). Plan: docs/cbba_plan.md "D7 ve D8". Koşula
 - Yakınlaşma: rotalar hız modeliyle, ortak kalkıştan aynı anda; iki İHA 10 m'nin üstündeyken altına inerse 1 sayılır; ilk ayrılma ve depoya dönüş dahil değil; yatay mesafe (irtifa katmanı yok).
 - Hesap süresi duvar saati, tek çekirdek; koşular paralel çalıştı (en fazla 12), makine yükü süreyi etkiler.
 
-> **ARA RAPOR.** Henüz bitmemiş koşular: `ana_n6` (6 İHA). Bu koşular sürüyor; tablo ve şekiller yalnızca bitmiş koşuları içeriyor, bitince rapor yeniden üretilecek.
-
 ## Ana koşu: ortak kalkış (0,0), sınırsız kapasite
 
 | İHA | Kapasite | Makespan (s) | Toplam uçuş (s) | Tur | Çakışma | Atanan / 107 | Mesaj | Toplam mesaj (KiB) | Hesap süresi (s) | Yakınlaşma (<10 m) | 10 m altı süre (s) | Hızlanma T₁/T_N | Verim |
@@ -16,6 +14,7 @@ Bizim genişletmemiz (makalede yok). Plan: docs/cbba_plan.md "D7 ve D8". Koşula
 | 1 | sınırsız | 1812,6 | 1812,6 | 1 | 0 | 107 | 0 | 0,0 | 34 | 0 | 0,0 | 1,00 | 1,00 |
 | 2 | sınırsız | 1075,5 | 1865,1 | 65 | 0 | 107 | 130 | 221,4 | 1144 | 2 | 15,6 | 1,69 | 0,84 |
 | 4 | sınırsız | 538,8 | 1994,4 | 133 | 0 | 107 | 1596 | 2768,1 | 4819 | 27 | 228,8 | 3,36 | 0,84 |
+| 6 | sınırsız | 440,1 | 2174,1 | 338 | 0 | 107 | 10140 | 17903,4 | 11022 | 53 | 801,0 | 4,12 | 0,69 |
 
 ### İHA eklemenin kazancı
 
@@ -23,6 +22,7 @@ Bizim genişletmemiz (makalede yok). Plan: docs/cbba_plan.md "D7 ve D8". Koşula
 |---|---|---|---|---|
 | 1 → 2 | 737,0 | 40,7 | 737,0 | - |
 | 2 → 4 | 536,7 | 49,9 | 268,4 | 12,3 |
+| 4 → 6 | 98,7 | 18,3 | 49,4 | 6,4 |
 
 ### Tekrarlanabilirlik (ilk koşu kesintide kaybolmuştu)
 

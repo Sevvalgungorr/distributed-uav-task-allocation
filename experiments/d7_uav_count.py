@@ -21,6 +21,7 @@ import math
 import random
 import subprocess
 import sys
+import textwrap
 import time
 from pathlib import Path
 
@@ -160,10 +161,10 @@ def plot(main_rows, sens_rows, path, title):
         ax.spines[s].set_color(INK2)
     ax.tick_params(colors=INK2)
     ax.legend(frameon=False, fontsize=8, loc="upper right")
-    ax.set_title(title, color=INK, fontsize=10, loc="left")
+    ax.set_title(textwrap.fill(title, 62), color=INK, fontsize=10, loc="left")   # uzun başlık sağdan kesilmesin
     fig.tight_layout()
     path.parent.mkdir(parents=True, exist_ok=True)
-    fig.savefig(path)
+    fig.savefig(path, bbox_inches="tight", pad_inches=0.15)                # kenardaki yazılar kesilmesin
     plt.close(fig)
 
 
