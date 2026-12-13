@@ -3,7 +3,8 @@
 Senaryo (plan A8, F0–F2; toplanma ve dönüş şimdilik yok):
   F0  kalkış + irtifa katmanları (fly_multi 4 ve 4b) -> 5a lider seçimi (swarm_core/leader.py, Bully)
   F1  5b kurulum: lider bekler, takipçiler formasyondaki yerlerine geçer (hata < FORMATION_READY_ERROR_M);
-      5c gidiş: lider engelden kaçan geçiş yoluyla alanın giriş noktasına uçar, takipçiler formasyonda izler
+      5c gidiş: lider engelden kaçan geçiş yoluyla alanın giriş noktasına uçar, takipçiler formasyonda izler;
+          dar geçitte tek sıraya, açıkta yan yanaya geçilir (A8.2b, formation.next_mode)
   F2  lider girişe varınca formasyon bırakılır; her İHA CBBA görevlerine bulunduğu yerden başlar (fly_mission)
 
 Hesap swarm_sim/formation.py'deki fonksiyonlarla (uçuşsuz benzetimle aynı). Her hız komutu ORCA'dan geçer
@@ -15,14 +16,21 @@ import asyncio
 import math
 import time
 
-from mavsdk.asyncio.plugins.offboard import VelocityNedYaw
+from mavsdk.asyncio.plugins.offboard import PositionNedYaw, VelocityNedYaw
 
 from swarm_core import comms, network
 from swarm_core.leader import BullyNode
-from swarm_core.params import FORMATION_READY_ERROR_M
+from swarm_core.params import FORMATION_READY_ERROR_M, V_MAX_MS
 from swarm_sim import avoidance
 from swarm_sim import formation as fm
-from swarm_sim.fly_task import ALT_GAIN, ALT_SPEED_M_S, SETPOINT_RATE_HZ, fly_to
+from swarm_sim.fly_task import (
+    ALT_GAIN,
+    ALT_SPEED_M_S,
+    ARRIVAL_TOLERANCE_M,
+    CAPTURE_RADIUS_M,
+    SETPOINT_RATE_HZ,
+    STOP_SPEED_M_S,
+)
 from swarm_sim.takeoff_land import StepFailed
 
 ELECTION_WAIT_S = 30.0       # Test ayarı: lider seçimi bu sürede bitmezse uçuş durur
@@ -41,6 +49,8 @@ class Shared:
         self.path, self.psi = [], None
         self.assembled, self.arrived, self.stop = asyncio.Event(), asyncio.Event(), asyncio.Event()
         self.slot_key, self.slot_of, self.errors = None, {}, {}
+        self.corridor, self.trail, self.mode = fm.Corridor(obstacles), fm.Trail(), fm.YAN   # A8.2b
+        self.modes = []
 
     def now(self):
         return time.monotonic()
@@ -86,25 +96,55 @@ async def _hold_alt_send(offboard, telemetry, v_xy, down_m, yaw_deg):
     await offboard.set_velocity_ned(VelocityNedYaw(v_xy[1], v_xy[0], vz, yaw_deg))   # (x=doğu, y=kuzey) -> NED
 
 
+def _update_mode(sh, p_leader):
+    slot_list = list(sh.slot_of.values()) or fm.slots(len(sh.ids) - 1)
+    new = fm.next_mode(sh.mode, sh.corridor, p_leader, sh.path, slot_list, sh.psi)
+    if new != sh.mode or not sh.modes:
+        sh.modes.append(new)
+        print(f"  Formasyon: {'yan yana' if new == fm.YAN else 'tek sira (dar gecit)'}")
+    sh.mode = new
+
+
 async def leader_leg(uav, plan, sh, offboard):
+    """Lider: kurulumda bekler, sonra geçiş yolunu kendi hız rampasıyla uçar (fly_to ile aynı rampa; geçişte
+    TRANSITION_SPEED_MS). Lider önceliği (A8.2b): formasyonda lider ORCA uygulamaz, takipçiler tam sorumlu."""
     tag, sid = uav.prefix, uav.expected_system_id
+    frame, raw = plan["frame"], plan["offboard"]
     here = sh.board.state[sid][0]
     sh.path = fm.leader_path(sh.env, here, sh.entry)
     sh.psi = math.atan2(sh.path[0][1] - here[1], sh.path[0][0] - here[0])
+    _update_mode(sh, here)
     print(f"  {tag}Lider: kurulum icin bekliyor; giris noktasi ({sh.entry[0]:.1f}, {sh.entry[1]:.1f}), "
           f"yol {len(sh.path)} kose")
     t0 = sh.now()
-    while not sh.assembled.is_set():                       # 5b: kurulum (lider yerinde, ORCA açık)
+    while not sh.assembled.is_set():                       # 5b: kurulum (lider yerinde)
         if sh.now() - t0 > ASSEMBLY_WAIT_S:
             raise StepFailed(f"formasyon {ASSEMBLY_WAIT_S:.0f} s icinde kurulamadi")
-        await _hold_alt_send(offboard, uav.telemetry, (0.0, 0.0), plan["down_m"], plan["yaw_deg"])
+        await _hold_alt_send(raw, uav.telemetry, (0.0, 0.0), plan["down_m"], plan["yaw_deg"])
         await asyncio.sleep(DT)
     print(f"  {tag}Formasyon kuruldu ({sh.now() - t0:.1f} s); alana gidis basliyor")
-    frame = plan["frame"]
-    while sh.path:                                         # 5c: gidiş (fly_to, ORCA katmanından)
-        wx, wy = sh.path[0]
-        await fly_to(offboard, uav.telemetry, frame, frame.to_ned(wx, wy), plan["down_m"], plan["yaw_deg"], tag)
-        sh.path.pop(0)
+    v_cmd, step = 0.0, 0
+    while sh.path:                                         # 5c: gidiş
+        p, v, _ = avoidance.ned_to_state(await uav.telemetry.position_velocity_ned(), frame)
+        sh.trail.add(p)
+        sh.psi = fm.leg_heading(p, sh.path, sh.psi)
+        if step % fm.DETOUR_PERIOD_STEPS == 0:
+            _update_mode(sh, p)
+        wp = sh.path[0]
+        d = math.dist(p, wp)
+        if d < ARRIVAL_TOLERANCE_M and math.hypot(*v) < STOP_SPEED_M_S:
+            sh.path.pop(0)
+            v_cmd = 0.0
+            continue
+        if d < CAPTURE_RADIUS_M:
+            n_, e_ = frame.to_ned(*wp)
+            await raw.set_position_ned(PositionNedYaw(n_, e_, plan["down_m"], plan["yaw_deg"]))
+        else:
+            slow = any(e > FORMATION_READY_ERROR_M for e in sh.errors.values())
+            pref, v_cmd = fm._ramp(p, wp, v_cmd, DT, v_max=fm.TRANSITION_SPEED_MS if slow else V_MAX_MS)
+            await _hold_alt_send(raw, uav.telemetry, pref, plan["down_m"], plan["yaw_deg"])
+        step += 1
+        await asyncio.sleep(DT)
     sh.arrived.set()
     print(f"  {tag}Lider giris noktasina vardi; formasyon birakiliyor")
 
@@ -118,16 +158,16 @@ async def follower_leg(uav, plan, sh, offboard, leader):
             await _hold_alt_send(offboard, uav.telemetry, (0.0, 0.0), plan["down_m"], plan["yaw_deg"])
             await asyncio.sleep(DT)
             continue
-        sh.psi = fm.leg_heading(st[leader][0], sh.path, sh.psi)
         key = (leader, frozenset(st))
         if key != sh.slot_key:
             sh.slot_key = key
             sh.slot_of = fm.assign_slots(leader, set(st), {k: s[0] for k, s in st.items()}, sh.psi)
             print(f"  {tag}Formasyondaki yer (lidere gore ileri, sol): {sh.slot_of.get(sid)}")
-        desired = fm.desired_positions(leader, st, sh.psi, sh.slot_of)
+        desired, _ = fm.formation_targets(sh.mode, leader, st, sh.psi, sh.slot_of, sh.trail)
         if step % fm.DETOUR_PERIOD_STEPS == 0:
             detour = fm.detour_target(st[sid][0], desired[sid], sh.obstacles, sh.env)
-        pref, err = fm.follower_velocity(sid, leader, st, sh.psi, sh.slot_of, detour=detour)
+        pref, err = fm.follower_velocity(sid, leader, st, sh.psi, sh.slot_of, detour=detour, mode=sh.mode,
+                                         trail=sh.trail)
         pref = fm.obstacle_guard(st[sid][0], pref, sh.obstacles)
         sh.errors[sid] = err
         if not sh.assembled.is_set() and all(e < FORMATION_READY_ERROR_M for e in sh.errors.values()) \
@@ -146,11 +186,12 @@ async def follower_leg(uav, plan, sh, offboard, leader):
 async def formation_leg(uav, plan, sh):
     """Bir İHA'nın 5b–5c aşaması. Bittiğinde plan['start'] = bulunduğu yer (CBBA görevleri oradan başlar)."""
     sid = uav.expected_system_id
-    offboard = avoidance.AvoidingOffboard(plan["offboard"], uav.telemetry, plan["frame"], sid, plan["board"], DT,
-                                          VelocityNedYaw, uav.prefix, enabled=plan["avoid"],
-                                          obstacles=plan.get("obstacles", ()), env=sh.env)
-    plan["board"].set_cooperative(sid, plan["avoid"])
     leader = sh.leader_sid()
+    # Lider önceliği (A8.2b): lider ORCA uygulamaz ve "kaçınmayan" görünür -> takipçiler payın tamamını üstlenir.
+    offboard = avoidance.AvoidingOffboard(plan["offboard"], uav.telemetry, plan["frame"], sid, plan["board"], DT,
+                                          VelocityNedYaw, uav.prefix, enabled=plan["avoid"] and leader != sid,
+                                          obstacles=plan.get("obstacles", ()), env=sh.env)
+    plan["board"].set_cooperative(sid, plan["avoid"] and leader != sid)
     if leader == sid:
         await leader_leg(uav, plan, sh, offboard)
     else:

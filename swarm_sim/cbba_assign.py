@@ -117,3 +117,32 @@ def describe(rep):
          f"({rep['min_t_s']:.1f}. s), {separation.GRACE_S:.0f}. s sonrasi en kisa 3B {rep['min_after_grace_m']:.2f} m "
          f"(esik {separation.MIN_SEPARATION_M:.0f} m)")
     return ("GUVENLI: " if rep["ok"] else "GUVENSIZ: ") + s
+
+
+# ---------- A8.2b: formasyonu bilen CBBA (yalnızca başlangıç noktası girdisi değişir) ----------
+def first_task_entry(scenario_path, al):
+    """Giriş noktası = her İHA'nın ilk görevinin (uçulacak yönde) giriş noktalarının ortalaması (plan A8)."""
+    from swarm_sim import formation as fm
+    tasks = {t.task_id: t for t in load_tasks(scenario_path)}
+    firsts = [oriented(tasks[al.assignment[u][0]], al.reversed[u][0]).waypoints[0]
+              for u in sorted(al.assignment) if al.assignment[u]]
+    return fm.entry_point(firsts)
+
+
+def plan_cbba_formation(scenario_path, task_ids, starts, mode, capacity_s=CAPACITY_D1_S):
+    """--formation için CBBA: başlangıç noktası = formasyonun dağılma noktasındaki konumlar.
+
+    Kural (bizim seçimimiz, docs/cbba_plan.md A8.2b): giriş noktası atamaya bağlı, dağılma noktası girişe bağlı
+    (döngü). Döngüyü tek geçişte keseriz: (1) kalkış noktalarından CBBA -> giriş noktası SABİTLENİR; (2) dağılma
+    noktaları = giriş + formasyon yeri (girişteki moda göre yan yana ya da tek sıra); (3) CBBA dağılma
+    noktalarından yeniden. Formasyon (2)'deki girişe uçar, yani CBBA'nın varsaydığı başlangıç uçuştakiyle aynıdır.
+    Sabit nokta yinelemesi denendi; AC10 8 görevde salınıyor (yakınsamıyor), bu yüzden kullanılmadı.
+    CBBA'nın iç koduna dokunulmaz. Döner: (kalkıştan atama, formasyonlu atama, giriş, dağılma noktaları, mod).
+    """
+    from swarm_sim import formation as fm
+    base = plan_cbba(scenario_path, task_ids, starts, mode, capacity_s)
+    entry = first_task_entry(scenario_path, base)
+    env = flight_environment(scenario_path, flight_inflate_m(mode))
+    disp, fmode = fm.dispersal_points(env, load_obstacles(scenario_path), list(starts), entry)
+    al = plan_cbba(scenario_path, task_ids, disp, mode, capacity_s)
+    return base, al, entry, disp, fmode

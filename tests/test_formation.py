@@ -26,6 +26,8 @@ from swarm_sim import formation as fm
 
 SCENARIO = "scenarios/AC10_0000.json"
 OPEN_ENTRY = (60.0, 80.0)                      # test ayarı: engelsiz alanda giriş noktası
+AC10_ENTRY = (26.12795, 64.7871)               # 8 görevlik CBBA örneğinin girişi: görev 25 başı + görev 1 (ters) başı
+# (A8.2'de tabloda (30.76, 67.5) kullanılmıştı: görev 1 yerine görev 2 alınmış, hatalı hesap; A8.2b'de düzeltildi.)
 
 
 def starts(n):
@@ -130,7 +132,7 @@ def ac10():
 @pytest.mark.parametrize("n", [2, 3])
 def test_ac10_safety_with_obstacles(ac10, n):
     env, obst = ac10
-    m = fm.simulate(starts(n), (30.76, 67.5), env=env, obstacles=obst)    # 8 görevlik CBBA örneğinin girişi
+    m = fm.simulate(starts(n), AC10_ENTRY, env=env, obstacles=obst)      # 8 görevlik CBBA örneğinin girişi
     assert m["arrived"]
     assert m["max_obstacle_depth"] == 0.0                                 # hiçbir İHA engelin içine girmedi
     assert m["min_dist_3d_transit"] >= SIM_MIN_SEPARATION_M
@@ -230,3 +232,87 @@ def test_formation_flight_end_to_end_fake_px4(monkeypatch):
     assert sh.errors[2] < 1.0                                                              # takipçi yerinde
     assert math.dist(plans[2]["start"], OPEN_ENTRY) == pytest.approx(FORMATION_OFFSET_M, abs=1.0)
     assert track["min3d"] >= 5.8
+
+
+# ---------- A8.2b: dar geçitte tek sıra, açıkta yan yana ----------
+def _box(x0, x1, y0, y1):
+    return [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+
+
+GAP = [_box(60, 80, 6, 30), _box(60, 80, -30, -6)]   # test ayarı: 12 m'lik geçit (< 15 m ofset), x = 60..80
+
+
+def test_corridor_detects_narrow_gap():
+    c = fm.Corridor(GAP)
+    d = fm.slots(1)
+    assert c.side_ok((0.0, 0.0), [(170.0, 0.0)], d, 20.0, 0.0)                 # geçit 60 m ötede: açık
+    assert not c.side_ok((45.0, 0.0), [(170.0, 0.0)], d, fm.LOOKAHEAD_M, 0.0)  # geçit 15 m önde: sığmaz
+    assert fm.Corridor([]).side_ok((0.0, 0.0), [(1.0, 0.0)], d, 50.0, 0.0)
+
+
+def test_trail_point_behind_leader_follows_corner():
+    tr = fm.Trail()
+    for q in [(0.0, 0.0), (10.0, 0.0), (10.0, 10.0)]:
+        tr.add(q)
+    q, tan = tr.back((10.0, 10.0), FORMATION_OFFSET_M, 0.0)
+    assert q == pytest.approx((5.0, 0.0)) and tan == pytest.approx((1.0, 0.0))  # köşeyi dönerek 15 m geride
+
+
+def test_transition_hysteresis_rule():
+    c, d = fm.Corridor(GAP), fm.slots(1)
+    path = [(170.0, 0.0)]
+    assert fm.next_mode(fm.YAN, c, (40.0, 0.0), path, d, 0.0) == fm.SIRA       # geçit ~20 m önde -> sıra
+    assert fm.next_mode(fm.SIRA, c, (90.0, 0.0), path, d, 0.0) == fm.YAN       # geçit geride, önü açık -> yan
+    assert fm.next_mode(fm.SIRA, c, (20.0, 0.0), path, d, 0.0) == fm.SIRA      # 40 m önde geçit: dönmez (histerezis)
+    assert fm.next_mode(fm.YAN, c, (20.0, 0.0), path, d, 0.0) == fm.YAN        # ...ama yan da kalır
+
+
+@pytest.mark.parametrize("n", [2, 3])
+def test_gap_switches_to_column_and_back(n):
+    m = fm.simulate([(0.0, -3.0 * i) for i in range(n)], (170.0, 0.0), obstacles=GAP)
+    assert m["arrived"]
+    assert [md for _, md in m["modes"]] == [fm.YAN, fm.SIRA, fm.YAN]
+    assert [md for md, _ in m["transitions"]] == [fm.SIRA, fm.YAN]
+    assert max(m["steady_err_by_mode"].values()) < FORMATION_READY_ERROR_M + 0.1   # geçişler dışında hata ~1 m
+    assert m["final_err"] < 0.5 and m["max_obstacle_depth"] == 0.0
+    assert m["min_dist_3d_transit"] >= SIM_MIN_SEPARATION_M
+
+
+def test_open_field_never_switches():
+    m = fm.simulate(starts(3), OPEN_ENTRY)
+    assert [md for _, md in m["modes"]] == [fm.YAN] and m["transitions"] == []
+
+
+@pytest.mark.parametrize("n", [2, 3])
+def test_ac10_column_reaches_entry_in_formation(ac10, n):
+    """AC10: geçit girişe kadar sürer -> tek sırada varılır; varışta hata < 1,5 m (A8.2'de 22,9 / 10,9 m idi)."""
+    env, obst = ac10
+    m = fm.simulate(starts(n), AC10_ENTRY, env=env, obstacles=obst)
+    assert m["arrived"] and m["modes"][-1][1] == fm.SIRA
+    assert m["final_err"] < 1.5
+    assert m["max_obstacle_depth"] == 0.0 and m["min_dist_3d_transit"] >= SIM_MIN_SEPARATION_M
+
+
+def test_dispersal_points_match_simulation(ac10):
+    env, obst = ac10
+    disp, mode = fm.dispersal_points(env, obst, starts(2), AC10_ENTRY)
+    m = fm.simulate(starts(2), AC10_ENTRY, env=env, obstacles=obst)
+    assert mode == fm.SIRA and disp[0] == AC10_ENTRY
+    for i in range(2):
+        assert math.dist(disp[i], m["final_pos"][i]) < 1.5                  # CBBA'nın varsaydığı ≈ benzetim
+    disp_open, mode_open = fm.dispersal_points(None, (), starts(2), OPEN_ENTRY)
+    assert mode_open == fm.YAN and math.dist(disp_open[0], disp_open[1]) == pytest.approx(FORMATION_OFFSET_M)
+
+
+def test_formation_aware_cbba_only_changes_starts():
+    """A8.2b madde 2: CBBA'nın iç kodu aynı; formasyonlu atama = dağılma noktalarından düz CBBA çağrısı."""
+    from swarm_sim import cbba_assign as ca
+    from swarm_sim.fly_multi import start_points
+    ids = [1, 2, 3, 4, 25, 44, 43, 41]
+    base, al, entry, disp, mode = ca.plan_cbba_formation(SCENARIO, ids, start_points(SCENARIO, 2), "corrected")
+    assert entry == pytest.approx(AC10_ENTRY)
+    assert base.assignment == {1: [25, 44, 43, 41], 2: [1, 2, 4, 3]}        # kalkıştan (eski)
+    direct = ca.plan_cbba(SCENARIO, ids, disp, "corrected")
+    assert al.assignment == direct.assignment and al.reversed == direct.reversed
+    assert al.start == {1: tuple(disp[0]), 2: tuple(disp[1])}
+    assert al.assignment == {1: [44, 25, 43, 41], 2: [1, 2, 3, 4]}          # atama değişti (belgelenen sonuç)

@@ -190,20 +190,44 @@ def parse_args(argv=None):
     return a
 
 
-def cbba_task_lists(scenario_path, task_ids, mode, capacity_s):
-    """CBBA atamasını hesaplar ve yazdırır -> (görev listeleri, yön listeleri)."""
-    starts = start_points(scenario_path, 2)
-    al = cbba_assign.plan_cbba(scenario_path, task_ids, starts, mode, capacity_s)
-    print(f"CBBA ({mode}, kapasite {capacity_s:.0f} s): {al.iterations} turda yakinsadi")
+def _print_alloc(al):
     for u in (1, 2):
         print(f"  IHA-{u}: gorevler {al.assignment[u]}, ters {al.reversed[u]}, "
               f"rota suresi {al.route_costs[u]:.1f} s")
-    return [al.assignment[1], al.assignment[2]], [al.reversed[1], al.reversed[2]]
+
+
+def cbba_task_lists(scenario_path, task_ids, mode, capacity_s, formation=False):
+    """CBBA atamasını hesaplar ve yazdırır -> (görev listeleri, yön listeleri, formasyon bilgisi ya da None).
+
+    formation: başlangıç noktası = dağılma noktaları (A8.2b); kalkıştan atamayla karşılaştırma yazdırılır.
+    """
+    starts = start_points(scenario_path, 2)
+    if not formation:
+        al = cbba_assign.plan_cbba(scenario_path, task_ids, starts, mode, capacity_s)
+        print(f"CBBA ({mode}, kapasite {capacity_s:.0f} s): {al.iterations} turda yakinsadi")
+        _print_alloc(al)
+        return [al.assignment[1], al.assignment[2]], [al.reversed[1], al.reversed[2]], None
+    base, al, entry, disp, fmode = cbba_assign.plan_cbba_formation(scenario_path, task_ids, starts, mode,
+                                                                   capacity_s)
+    print(f"CBBA ({mode}, kapasite {capacity_s:.0f} s), kalkis noktalarindan (karsilastirma icin):")
+    _print_alloc(base)
+    print(f"Formasyon: giris noktasi ({entry[0]:.2f}, {entry[1]:.2f}), giriste "
+          f"{'yan yana' if fmode == 'yan' else 'tek sira'}; dagilma noktalari "
+          + ", ".join(f"IHA-{i} ({x:.2f}, {y:.2f})" for i, (x, y) in enumerate(disp, start=1)))
+    print(f"CBBA dagilma noktalarindan (UCULACAK atama): {al.iterations} turda yakinsadi"
+          + ("" if al.assignment == base.assignment and al.reversed == base.reversed else "  [ATAMA DEGISTI]"))
+    _print_alloc(al)
+    return ([al.assignment[1], al.assignment[2]], [al.reversed[1], al.reversed[2]],
+            {"entry": entry, "starts": disp})
 
 
 async def main(scenario_path, task_lists, source="manual", reversed_lists=None, avoid=True,
-               alt_step_m=SIM_ALT_STEP_M, mode=None, log_root=None, formation=False):
-    """mode: CBBA modu (yalnızca source="cbba"); corrected ise uçuşta engel güvenlik payı (A6.3)."""
+               alt_step_m=SIM_ALT_STEP_M, mode=None, log_root=None, formation=False, formation_plan=None):
+    """mode: CBBA modu (yalnızca source="cbba"); corrected ise uçuşta engel güvenlik payı (A6.3).
+
+    formation_plan: cbba_task_lists(..., formation=True) çıktısı {"entry", "starts"}; verilirse formasyon bu
+    girişe uçar ve uçuş öncesi raporlar görev aşamasını dağılma noktalarından hesaplar (A8.2b).
+    """
     all_tasks = {t.task_id: t for t in load_tasks(scenario_path)}
     for i, ids in enumerate(task_lists, start=1):
         unknown = [t for t in ids if t not in all_tasks]
@@ -221,10 +245,13 @@ async def main(scenario_path, task_lists, source="manual", reversed_lists=None, 
     rev_flags = {1: list(reversed_lists[0]), 2: list(reversed_lists[1])}
     offsets = alt_offsets(alt_step_m)
     inflate_m = cbba_assign.flight_inflate_m(mode) if source == "cbba" else None
+    mission_starts = formation_plan["starts"] if formation and formation_plan else starts   # A8.2b
     if inflate_m is not None:
         print(cbba_assign.describe_inflation(cbba_assign.inflation_report(
-            scenario_path, assignment, {1: starts[0], 2: starts[1]}, rev_flags, inflate_m), inflate_m))
-    report = cbba_assign.phase_report(scenario_path, assignment, {1: starts[0], 2: starts[1]}, rev_flags,
+            scenario_path, assignment, {1: mission_starts[0], 2: mission_starts[1]}, rev_flags, inflate_m),
+            inflate_m))
+    report = cbba_assign.phase_report(scenario_path, assignment, {1: mission_starts[0], 2: mission_starts[1]},
+                                      rev_flags,
                                       dz=offsets[1] - offsets[0], inflate_m=inflate_m)
     print("Mesafe kontrolu:\n" + cbba_assign.describe_phases(report))
     if not report["ok"]:                     # A6.2: artık engellemez, yalnızca uyarır
@@ -241,7 +268,8 @@ async def main(scenario_path, task_lists, source="manual", reversed_lists=None, 
                    "start": {"1": list(starts[0]), "2": list(starts[1])},
                    "alt_offset_m": {"1": offsets[0], "2": offsets[1]},
                    "obstacle_inflate_m": inflate_m, "avoid": avoid, "start_spacing_m": SPAWN_SPACING_M,
-                   "formation": formation})
+                   "formation": formation,
+                   "formation_plan": formation_plan})
     print(f"Ucus kaydi: {log.dir}  (ORCA olaylari: {log.csv_path.name})")
     geo = GeoFrame(*read_world_origin(WORLDS_DIR / f"{world_name_for(scenario_path)}.sdf"))
     uavs = [UavLink("IHA1", 0), UavLink("IHA2", 1)]
@@ -297,7 +325,8 @@ async def main(scenario_path, task_lists, source="manual", reversed_lists=None, 
                                                             stop_tracking)) for u in uavs]
             sh = election = None
             if formation:                                  # A8.2: lider seçimi + formasyonla gidiş
-                entry = entry_point([plans[u.name]["tasks"][0].waypoints[0] for u in uavs])
+                entry = (formation_plan["entry"] if formation_plan else
+                         entry_point([plans[u.name]["tasks"][0].waypoints[0] for u in uavs]))
                 sh = formation_flight.Shared(uavs, board, entry, env, obstacles)
                 election = asyncio.create_task(formation_flight.election_loop(sh))
             try:
@@ -338,9 +367,9 @@ async def main(scenario_path, task_lists, source="manual", reversed_lists=None, 
 if __name__ == "__main__":
     args = parse_args()
     if args.cbba:
-        lists, revs = cbba_task_lists(args.scenario, args.tasks, args.cbba, args.capacity)
+        lists, revs, fplan = cbba_task_lists(args.scenario, args.tasks, args.cbba, args.capacity, args.formation)
         asyncio.run(main(args.scenario, lists, "cbba", revs, not args.no_avoid, args.alt_step, mode=args.cbba,
-                         formation=args.formation))
+                         formation=args.formation, formation_plan=fplan))
     else:
         asyncio.run(main(args.scenario, [args.uav1, args.uav2], avoid=not args.no_avoid,
                          alt_step_m=args.alt_step, formation=args.formation))

@@ -38,6 +38,7 @@ from swarm_core.params import (
     FORMATION_KP,
     FORMATION_OFFSET_M,
     FORMATION_READY_ERROR_M,
+    OBSTACLE_INFLATE_M,
     REYNOLDS_NEIGHBOUR_RADIUS_M,
     REYNOLDS_W_ALI,
     REYNOLDS_W_COH,
@@ -143,6 +144,107 @@ def leader_path(env, frm, entry):
     return head + transit_waypoints(env, tuple(frm), tuple(entry))[0]
 
 
+# ---------- formasyon değişimi: dar geçitte tek sıra (A8.2b, 14 Aralık 2026) ----------
+# Kaynak (kavram): Desai vd. 2001 özeti — "maintaining a desired formation and changing formations when required ...
+# the coordination of transitions between any two formations"; Das vd. 2002 (IEEE T-RA 18(5), DOI
+# 10.1109/TRA.2002.803463) özeti — "switching between simple decentralized controllers that allows for changes in
+# formation". Özetler OpenAlex kaydından okundu (14 Aralık 2026); tam metinler okunmadı -> geçiş kuralının
+# ayrıntısı ve eşikler BİZİM SEÇİMİMİZ (aşağıda gerekçeleriyle; docs/cbba_plan.md "A8.2b").
+CORRIDOR_MARGIN_M = OBSTACLE_INFLATE_M     # yan yer ile lider arasındaki band engelden bu kadar uzak olmalı (A6.3 payı)
+# Bakış mesafesi: takipçinin 15 m geri düşmesi (yan yerden tek sıraya) a_max ile en az 2·sqrt(ofset/a_max) ≈ 7,7 s
+# sürer; bu sürede lider v_max ile ≈ 23 m gider [G §V hareket modeli]. Geçit bu mesafe içindeyse tek sıraya geçilir.
+LOOKAHEAD_M = V_MAX_MS * 2.0 * math.sqrt(FORMATION_OFFSET_M / A_MAX_MS2)
+RETURN_LOOKAHEAD_M = 2.0 * LOOKAHEAD_M     # yan yanaya dönüş: önde 2 kat mesafe açık olmalı (histerezis, bizim seçimimiz)
+TRANSITION_SPEED_MS = V_MAX_MS / 2.0       # formasyon hatası > 1 m iken lider hızı (takipçi yetişebilsin; bizim seçimimiz)
+SAMPLE_STEP_M = 1.0                        # Test ayarı: koridor kontrolünde yol örnekleme aralığı
+YAN, SIRA = "yan", "sira"
+
+
+class Corridor:
+    """Liderin önündeki yolda yan yana formasyonun sığıp sığmadığını kontrol eder (engeller + CORRIDOR_MARGIN_M)."""
+
+    def __init__(self, obstacles, margin=CORRIDOR_MARGIN_M):
+        from shapely.geometry import Polygon
+        from shapely.ops import unary_union
+        from shapely.prepared import prep
+        self.empty = not obstacles
+        if not self.empty:
+            self._geom = prep(unary_union([Polygon(o).buffer(margin, join_style="mitre") for o in obstacles]))
+
+    def side_ok(self, pos, path, slot_list, ahead, psi_last):
+        """pos'tan yol boyunca ahead metre: her örnek noktada lider–yan yer bandı engele değmiyor mu?"""
+        if self.empty or not slot_list:
+            return True
+        from shapely.geometry import LineString
+        pts, psi, left = [tuple(pos)], psi_last, ahead
+        samples = [(tuple(pos), psi)]
+        for wp in path:
+            a = pts[-1]
+            seg = math.dist(a, wp)
+            if seg < 1e-9:
+                continue
+            psi = math.atan2(wp[1] - a[1], wp[0] - a[0])
+            samples[0] = samples[0] if len(pts) > 1 else (samples[0][0], psi)
+            k = 1
+            while k * SAMPLE_STEP_M <= min(seg, left):
+                f = k * SAMPLE_STEP_M / seg
+                samples.append(((a[0] + (wp[0] - a[0]) * f, a[1] + (wp[1] - a[1]) * f), psi))
+                k += 1
+            left -= seg
+            pts.append(tuple(wp))
+            if left <= 0:
+                break
+        for q, h in samples:
+            for d in slot_list:
+                if self._geom.intersects(LineString([q, slot_position(q, h, d)])):
+                    return False
+        return True
+
+
+class Trail:
+    """Liderin uçtuğu yol (tek sıra formasyonunda takipçinin hedefi bu yolun gerisi)."""
+
+    def __init__(self, min_step=0.5):
+        self.pts, self.min_step = [], min_step
+
+    def add(self, p):
+        if not self.pts or math.dist(self.pts[-1], p) >= self.min_step:
+            self.pts.append(tuple(p))
+
+    def back(self, p_leader, dist, psi):
+        """Liderden yol boyunca dist metre geride nokta ve ileri yön birim vektörü. İz kısaysa geriye düz uzatılır."""
+        cur, left = tuple(p_leader), dist
+        for q in reversed(self.pts):
+            seg = math.dist(cur, q)
+            if seg < 1e-9:
+                continue
+            tan = ((cur[0] - q[0]) / seg, (cur[1] - q[1]) / seg)
+            if seg >= left:
+                return (cur[0] - tan[0] * left, cur[1] - tan[1] * left), tan
+            cur, left = q, left - seg
+        tan = (math.cos(psi), math.sin(psi))
+        return (cur[0] - tan[0] * left, cur[1] - tan[1] * left), tan
+
+
+def formation_targets(mode, leader, states, psi, slot_of, trail=None, offset=FORMATION_OFFSET_M):
+    """Döner: (istenen konumlar {uid: p}, ileri besleme hızları {uid: v}).
+
+    yan:  p* = p_lider + R(ψ)·d_i, ileri besleme = v_lider (A8.2).
+    sira: k. takipçi liderin izinde k·ofset geride; ileri besleme = |v_lider| · izin yönü (aynı yol, tek sıra).
+    """
+    pl, vl = states[leader][0], states[leader][1]
+    desired, ff = {leader: pl}, {}
+    if mode == SIRA and trail is not None:
+        speed = math.hypot(*vl)
+        for k, u in enumerate(slot_of, start=1):                  # slot_of sırası = şablon sırası
+            q, tan = trail.back(pl, k * offset, psi)
+            desired[u], ff[u] = q, (speed * tan[0], speed * tan[1])
+    else:
+        for u, d in slot_of.items():
+            desired[u], ff[u] = slot_position(pl, psi, d), vl
+    return desired, ff
+
+
 def _clip(v, v_max):
     n = math.hypot(*v)
     return v if n <= v_max else (v[0] / n * v_max, v[1] / n * v_max)
@@ -210,22 +312,77 @@ def detour_target(p, slot, obstacles, env):
     return via[0] if via else None
 
 
-def follower_velocity(me, leader, states, psi, slot_of, v_max=V_MAX_MS, detour=None):
+def follower_velocity(me, leader, states, psi, slot_of, v_max=V_MAX_MS, detour=None, mode=YAN, trail=None):
     """Takipçinin tercih edilen yatay hızı (ORCA'dan ÖNCE). Döner: (v_tercih, formasyon hatası m).
 
     detour: engelin etrafından dolaşmak için ara köşe (detour_target). Verilirse katman 1 o köşeye tam hızla
     yönelir (lider hızı eklenmez); formasyon hatası yine gerçek yere göre ölçülür.
     """
-    desired = desired_positions(leader, states, psi, slot_of)
+    desired, ff = formation_targets(mode, leader, states, psi, slot_of, trail)
     p_i = states[me][0]
     if detour is not None:
         d = math.dist(p_i, detour)
         v1 = (0.0, 0.0) if d < 1e-9 else ((detour[0] - p_i[0]) / d * v_max, (detour[1] - p_i[1]) / d * v_max)
     else:
-        v1 = layer1(p_i, desired[me], states[leader][1])
+        v1 = layer1(p_i, desired[me], ff[me])
     sep, ali, coh = reynolds(me, states, desired)
     v2 = tuple(REYNOLDS_W_SEP * s + REYNOLDS_W_ALI * a + REYNOLDS_W_COH * c for s, a, c in zip(sep, ali, coh))
     return _clip((v1[0] + v2[0], v1[1] + v2[1]), v_max), math.dist(p_i, desired[me])
+
+
+def next_mode(mode, corridor, p_leader, path, slot_list, psi):
+    """Geçiş kuralı: yan -> sira, önde LOOKAHEAD_M içinde yan yana sığmıyorsa; sira -> yan, önde
+    RETURN_LOOKAHEAD_M boyunca sığıyorsa (histerezis: iki mod arasında sık gidip gelme olmasın)."""
+    if mode == YAN:
+        return YAN if corridor.side_ok(p_leader, path, slot_list, LOOKAHEAD_M, psi) else SIRA
+    if remaining_length(p_leader, path) < RETURN_LOOKAHEAD_M:     # geçiş girişe kadar bitmez: tek sırada kal
+        return SIRA
+    return YAN if corridor.side_ok(p_leader, path, slot_list, RETURN_LOOKAHEAD_M, psi) else SIRA
+
+
+def remaining_length(p, path):
+    pts = [tuple(p)] + [tuple(q) for q in path]
+    return sum(math.dist(a, b) for a, b in zip(pts, pts[1:]))
+
+
+def mode_at_entry(corridor, start, path, slot_list, psi0, step=SAMPLE_STEP_M):
+    """Geçiş kuralını lider yol boyunca ilerlerken (step aralıkla) uygular; girişteki modu döner (dinamik yok)."""
+    mode, pos, psi, rest = YAN, tuple(start), psi0, [tuple(q) for q in path]
+    mode = next_mode(mode, corridor, pos, rest, slot_list, psi)
+    while rest:
+        nxt = rest[0]
+        d = math.dist(pos, nxt)
+        if d <= step:
+            pos = rest.pop(0)
+        else:
+            psi = math.atan2(nxt[1] - pos[1], nxt[0] - pos[0])
+            pos = (pos[0] + (nxt[0] - pos[0]) * step / d, pos[1] + (nxt[1] - pos[1]) * step / d)
+        mode = next_mode(mode, corridor, pos, rest, slot_list, psi)
+    return mode
+
+
+def dispersal_points(env, obstacles, starts, entry, offset=FORMATION_OFFSET_M):
+    """Formasyon girişe varınca İHA'ların beklenen konumları (CBBA başlangıç noktası, A8.2b madde 2).
+
+    Lider = İHA-1 (Bully, küçük numara). Lider girişte; takipçiler girişteki moda göre (geçiş kuralı yol boyunca
+    uygulanır, mode_at_entry): yan -> son rota ayağının yönüne göre yan yerde, sira -> liderin izinde k·ofset geride. Yer dağıtımı simulate() ile aynı
+    kural (kalkış konumlarına göre en yakın yer, ayna denenir). Döner: [(x, y), ...] İHA sırasıyla.
+    """
+    n = len(starts)
+    path = leader_path(env, starts[0], entry)
+    psi0 = math.atan2(path[0][1] - starts[0][1], path[0][0] - starts[0][0])
+    slot_of = assign_slots(0, set(range(n)), {i: tuple(starts[i]) for i in range(n)}, psi0)
+    full = [tuple(starts[0])] + [tuple(q) for q in path]
+    a, b = full[-2], full[-1]
+    psi_end = math.atan2(b[1] - a[1], b[0] - a[0]) if math.dist(a, b) > 1e-9 else psi0
+    corridor = Corridor(obstacles)
+    mode = mode_at_entry(corridor, starts[0], path, list(slot_of.values()), psi0)
+    trail = Trail()
+    for q in full:
+        trail.add(q)
+    states = {0: (tuple(entry), (0.0, 0.0), 0.0)}
+    desired, _ = formation_targets(mode, 0, states, psi_end, slot_of, trail, offset)
+    return [tuple(entry)] + [desired[i] for i in range(1, n)], mode
 
 
 # ---------- uçuşsuz benzetim (nokta İHA) ----------
@@ -234,7 +391,7 @@ def _ramp(p, goal, v_cmd, dt, v_max=V_MAX_MS, a_max=A_MAX_MS2):
     d = math.dist(p, goal)
     if d < 1e-9:
         return (0.0, 0.0), 0.0
-    v_cmd = min(v_cmd + a_max * dt, v_max, math.sqrt(2 * a_max * d))
+    v_cmd = min(v_cmd + a_max * dt, max(v_max, v_cmd - a_max * dt), math.sqrt(2 * a_max * d))
     return ((goal[0] - p[0]) / d * v_cmd, (goal[1] - p[1]) / d * v_cmd), v_cmd
 
 
@@ -262,6 +419,10 @@ def simulate(starts, entry, env=None, obstacles=(), alt_step=SIM_ALT_STEP_M, bas
          "reassembled_after_s": None, "arrived": False, "max_obstacle_depth": 0.0}
     transit_t0 = kill_t = None
     step, detours, slot_key, slot_of = 0, {}, None, {}
+    corridor, trail, mode = Corridor(obstacles), Trail(), YAN
+    m.update({"modes": [], "err_by_mode": {YAN: 0.0, SIRA: 0.0}, "time_by_mode": {YAN: 0.0, SIRA: 0.0},
+              "steady_err_by_mode": {YAN: 0.0, SIRA: 0.0}, "transitions": []})
+    trans_t0 = None                                  # mod değişti, hata henüz < 1 m'ye inmedi
 
     def plan_path(frm):
         return leader_path(env, frm, entry)
@@ -288,15 +449,23 @@ def simulate(starts, entry, env=None, obstacles=(), alt_step=SIM_ALT_STEP_M, bas
         lead_ok = leader is not None and leader in alive and agreed
         if lead_ok and phase != "secim":
             psi = leg_heading(p[leader], path, psi)
+            trail.add(p[leader])
             key = (leader, frozenset(alive))
             if key != slot_key:                                    # yerler yalnızca küme değişince dağıtılır
                 slot_key = key
                 slot_of = assign_slots(leader, alive, {i: tuple(p[i]) for i in alive}, psi)
-            desired = desired_positions(leader, states, psi, slot_of)
-            if step % DETOUR_PERIOD_STEPS == 0:                    # dolaşma noktası saniyede bir yeniden
+            if step % DETOUR_PERIOD_STEPS == 0:                    # mod ve dolaşma noktası saniyede bir
+                new_mode = next_mode(mode, corridor, p[leader], path, list(slot_of.values()), psi)
+                if new_mode != mode or not m["modes"]:
+                    m["modes"].append((round(t, 1), new_mode))
+                    if m["modes"][1:] and phase == "gidis":
+                        trans_t0 = t
+                mode = new_mode
+                desired, _ = formation_targets(mode, leader, states, psi, slot_of, trail)
                 detours = {u: detour_target(p[u], desired[u], obstacles, env) for u in slot_of}
             for u in slot_of:
-                pref, e = follower_velocity(u, leader, states, psi, slot_of, detour=detours.get(u))
+                pref, e = follower_velocity(u, leader, states, psi, slot_of, detour=detours.get(u),
+                                            mode=mode, trail=trail)
                 prefs[u] = obstacle_guard(tuple(p[u]), pref, obstacles)
                 errs.append(e)
             if phase == "kurulum":
@@ -313,7 +482,8 @@ def simulate(starts, entry, env=None, obstacles=(), alt_step=SIM_ALT_STEP_M, bas
                     m["arrived"] = True
                     m["final_err"] = max(errs) if errs else 0.0
                     break
-                prefs[leader], v_cmd = _ramp(p[leader], path[0], v_cmd, dt)
+                v_lead = TRANSITION_SPEED_MS if errs and max(errs) > FORMATION_READY_ERROR_M else V_MAX_MS
+                prefs[leader], v_cmd = _ramp(p[leader], path[0], v_cmd, dt, v_max=v_lead)
         for i in alive:
             prefs.setdefault(i, (0.0, 0.0))                        # lider bilinmiyor: olduğu yerde bekle
 
@@ -322,15 +492,26 @@ def simulate(starts, entry, env=None, obstacles=(), alt_step=SIM_ALT_STEP_M, bas
             if errs:
                 m["err_series"].append((round(t, 1), max(errs)))
                 settled_after_kill = kill_t is None or m["reassembled_after_s"] is not None
+                m["time_by_mode"][mode] = round(m["time_by_mode"][mode] + dt, 1)
+                if trans_t0 is not None and max(errs) < FORMATION_READY_ERROR_M:
+                    m["transitions"].append((mode, round(t - trans_t0, 1)))
+                    trans_t0 = None
+                if trans_t0 is None and settled_after_kill:
+                    m["steady_err_by_mode"][mode] = max(m["steady_err_by_mode"][mode], max(errs))
                 if settled_after_kill:
                     m["max_err"] = max(m["max_err"], max(errs))
+                    m["err_by_mode"][mode] = max(m["err_by_mode"][mode], max(errs))
                 elif max(errs) < FORMATION_READY_ERROR_M and leader != m["killed"]:
                     m["reassembled_after_s"] = round(t - kill_t, 1)
 
         cmds = {}
+        in_formation = phase in ("kurulum", "gidis") and lead_ok
         for i in alive:
             if avoid:
-                nb = [(tuple(p[j]), tuple(v[j]), alt[j], True) for j in alive if j != i]
+                # Lider önceliği (A8.2b): formasyonda takipçiler lideri "kaçınmayan" komşu sayar (payın tamamı
+                # takipçide, avoidance share = 1); lider takipçilere göre kaçınmaz, rotasını izler.
+                nb = [(tuple(p[j]), tuple(v[j]), alt[j], not (in_formation and j == leader))
+                      for j in alive if j != i and not (in_formation and i == leader)]
                 cmds[i], active = av.avoid(tuple(p[i]), tuple(v[i]), alt[i], nb, prefs[i], dt, obstacles=obstacles)
             else:
                 cmds[i], active = prefs[i], False
@@ -372,6 +553,10 @@ def describe(m):
     L = [f"  asamalar (s): {m['phase_t']}  liderler (zaman, kimlik): {m['leaders']}",
          f"  formasyon hatasi: gidiste en cok {m['max_err']:.2f} m, varista {m['final_err'] if m['final_err'] is None else round(m['final_err'], 2)} m",
          f"  en yakin 3B mesafe: butun ucus {m['min_dist_3d']:.2f} m, gidis {m['min_dist_3d_transit']:.2f} m",
+         f"  formasyon modlari (zaman, mod): {m.get('modes')}  sure: {m.get('time_by_mode')}  "
+         f"en buyuk hata: {m.get('err_by_mode')}",
+         f"  gecisler (yeni mod, sure s): {m.get('transitions')}  gecis disi en buyuk hata: "
+         f"{ {k: round(v, 2) for k, v in m.get('steady_err_by_mode', {}).items()} }",
          f"  engel icine en derin giris: {m['max_obstacle_depth']:.2f} m",
          f"  ORCA devrede (adim): butun ucus {m['orca_steps']}, gidis {m['orca_steps_transit']} / {m['steps_transit']}"]
     if m["killed"] is not None:

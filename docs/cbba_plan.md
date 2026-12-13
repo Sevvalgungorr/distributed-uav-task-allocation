@@ -1302,7 +1302,7 @@ Plandaki onaylı kararlarla yazıldı:
 5. **Takipçilere yer en yakınlığa göre veriliyor** (şekil ve aynası denenir). Lider düşünce takipçi yeni liderin önünden karşıya geçmek zorunda kalmıyor; önceki kuralla varışa kadar yetişemiyordu.
 6. **Lider alanın dışındaysa** (kalkışta ORCA itmesi) yol önce alanın içindeki en yakın noktaya bağlanıyor. Yol planlayıcı alan dışından yol bulamıyor.
 
-**Uçuşsuz benzetim sonuçları** (nokta İHA, adım 0,1 s, irtifa katmanları 5 m; açık alanda giriş (60, 80); AC10'da 8 görevlik CBBA örneğinin girişi (30,8, 67,5)):
+**Uçuşsuz benzetim sonuçları** (nokta İHA, adım 0,1 s, irtifa katmanları 5 m; açık alanda giriş (60, 80); AC10'da 8 görevlik CBBA örneğinin girişi (30,8, 67,5) — *hatalı hesap, doğrusu (26,13, 64,79); güncel tablo A8.2b'de*):
 
 | Durum | Kurulum biter (s) | Varış (s) | Gidişte en büyük hata (m) | Varışta hata (m) | En yakın 3B mesafe: bütün / gidiş (m) | Engel içine giriş (m) | ORCA gidişte (adım) |
 |---|---|---|---|---|---|---|---|
@@ -1349,16 +1349,16 @@ python -m swarm_sim.fly_multi ~/suruiha/scenarios/AC10_0000.json --cbba correcte
 **Uçuşta beklenen:**
 1. "5a. Lider secimi": İHA-1 lider.
 2. "5b-5c": İHA-2 liderin yanına geçer, "Formasyon kuruldu" yazar, ardından alana gidiş başlar.
-3. Giriş noktası (30,8, 67,5). Benzetime göre engellerin yanında İHA-2 dolaşır ("(dolasma)" satırları) ve varışta lidere yetişemeyebilir.
+3. Giriş noktası (26,13, 64,79) — A8.2'de yazılan (30,8, 67,5) hatalıydı, bkz. A8.2b. A8.2b'den sonra dar geçitte tek sıraya geçilir.
 4. "5. Gorevler": her İHA görevlerine bulunduğu yerden başlar.
 
 #### Etkileşimler ve sınırlar (neyi kapsamıyor)
-- **Engelli alanda katı formasyon bozuluyor.**
+- **Engelli alanda katı formasyon bozuluyor.** *(A8.2b'de tek sıra geçişiyle ele alındı.)*
   - 15 m'lik formasyon AC10'daki engellerin arasından geçemiyor; takipçi dolaşıyor ve formasyon hatası 13–25 m'ye çıkıyor.
   - Formasyonun genişliğini daraltmak ya da yolu engelden uzak seçmek gibi bir uyarlama yok.
   - Formasyonun anlamlı olduğu yer açık alan (kalkıştan alana gidiş).
 - **Kurulum ORCA ile çatışabilir.** Ofset ORCA mesafesinden küçük olsaydı kurulum hiç bitmezdi. 15 m'de sorun yok, ama irtifa katmanları değişirse (ör. irtifa farkı 0) ORCA mesafesi 11 m'ye çıkar ve pay azalır.
-- **Ön kontrol formasyonu bilmiyor.**
+- **Ön kontrol formasyonu bilmiyor.** *(A8.2b'de CBBA ve uçuş öncesi kontroller dağılma noktasından; çizim hâlâ kalkıştan.)*
   - CBBA ataması kalkış noktalarına göre yapıldı; görevler giriş noktası çevresinden başlıyor. Bu fark atamaya yansımıyor.
   - Uçuş öncesi mesafe kontrolü (`check_phases`) ve rota çizimi de formasyonu ve görevlere yeni başlangıç noktasından geçişi bilmiyor.
 - **Takipçinin ileri yöndeki hata payı yok.** Takipçi en fazla v_max hızla gidebiliyor; lider de v_max ile uçarken takipçi geride kalırsa yetişemiyor.
@@ -1371,6 +1371,81 @@ python -m swarm_sim.fly_multi ~/suruiha/scenarios/AC10_0000.json --cbba correcte
 - **Haberleşme tek betik içinde.** Konum ve hız Board'dan, lider seçimi `comms.Bus`'tan geliyor. A9'da MAVLink'e taşınacak.
 - **Formasyon süresi görev tamamlama süresine dahil değil** (plan: F1 ayrı raporlanır). Grøntved karşılaştırması yalnızca F2 üzerinden.
 - **Formasyon CBBA'yı etkilemiyor.** Formasyon yalnızca gidişte; görev puanı ve atama değişmiyor. Projenin ana konusu dağıtık görev paylaşımı olarak kalıyor.
+
+### A8.2b — Dar geçitte tek sıra ve formasyonu bilen CBBA (14 Aralık 2026; kod var, Gazebo'da henüz uçulmadı)
+
+Kullanıcı isteği: A8.2'de yan yana (15 m) formasyon AC10 engellerinin arasından geçemiyordu (hata 13–25 m). İki düzeltme: (1) dar geçitte tek sıra, açıkta yan yana; (2) `--formation` açıkken CBBA başlangıç noktası = dağılma noktası.
+
+**Düzeltme (A8.2 tablosu için):** A8.2 tablosunda AC10 girişi (30,76, 67,5) yazıldı. Bu hatalı hesaptı: İHA-2'nin ilk görevi görev 1 (ters), görev 2 değil. Uçuşun kullandığı giriş (26,13, 64,79). Aşağıdaki tablo doğru girişle.
+
+#### Kaynak (formasyon değişimi)
+- **Desai, Ostrowski, Kumar 2001** (IEEE T-RA 17(6) 905–908, DOI 10.1109/70.976023). Özet: *"maintaining a desired formation and changing formations when required ... the coordination of transitions between any two formations"*. Formasyonu "kontrol grafiği" H ile tanımlar; formasyon değişimi = bir kontrol grafiğinden ötekine geçiş.
+- **Das, Fierro, Kumar, Ostrowski, Spletzer, Taylor 2002** (IEEE T-RA 18(5) 813–825, DOI 10.1109/TRA.2002.803463). Özet: *"a paradigm for switching between simple decentralized controllers that allows for changes in formation"*.
+- **Doğrulama düzeyi:** Özetler OpenAlex kaydından okundu (14 Aralık 2026). **Tam metinler okunmadı.** Bu yüzden kaynaklardan aldığımız yalnızca kavram: "engel varken formasyon gerektiğinde değiştirilir, geçiş iki formasyon arasında denetleyici değiştirerek yapılır". Aşağıdaki geçiş kuralı ve eşikler **bizim seçimimiz**; makalelerdeki kuralla aynı olduğu iddia edilmiyor (doğrulanmalı).
+- Bizim karşılığımız: iki "kontrol grafiği" — **yan** (takipçi liderin yanındaki yere bağlı, A8.2) ve **sıra** (takipçi liderin izinde k·15 m geride, tek sıra).
+
+#### Geçiş kuralı ve eşikler
+- **Koridor kontrolü:** Liderin önündeki yol 1 m aralıkla örneklenir. Her örnek noktada lider ile yan yerdeki takipçi arasındaki doğru parçası, 0,92 m büyütülmüş engellere (A6.3 payı, `params.OBSTACLE_INFLATE_M`, Lozano-Pérez 1983) değiyorsa "yan yana sığmıyor". Koridor genişliği böylece dolaylı ölçülür: engel, lider–takipçi bandına (15 m) girerse koridor formasyondan dar demektir.
+- **yan → sıra:** Önde **LOOKAHEAD ≈ 23,2 m** içinde sığmayan nokta varsa.
+  - Gerekçe: takipçinin 15 m geri düşmesi a_max = 1 m/s² ile en az 2·√(15/1) ≈ 7,7 s sürer (hızlan–yavaşla). Bu sürede lider v_max = 3 m/s ile ≈ 23 m ilerler [G §V hareket modeli]. Geçit bu mesafeden yakınsa geçiş geçide yetişmez.
+- **sıra → yan:** Önde **2 × LOOKAHEAD ≈ 46,5 m** boyunca yan yana sığıyorsa. Kalan yol bundan kısaysa tek sırada kalınır.
+  - Gerekçe: histerezis (iki mod arasında sık gidip gelme olmasın) ve geri dönüşten hemen sonra yeniden geçide girmemek. 2 katı **bizim seçimimiz**.
+- **Kontrol sıklığı:** saniyede bir (dolaşma noktasıyla aynı, test ayarı).
+- **Geçişte lider yavaşlar:** formasyon hatası 1 m'den büyükken lider en çok v_max/2 = 1,5 m/s (**bizim seçimimiz**). Neden: takipçi lider v_max'la giderken yetişemiyordu (A8.2 sınırı).
+- **Lider önceliği (ORCA):** Formasyonda lider ORCA uygulamaz; takipçiler lideri "kaçınmayan" komşu sayar ve kaçınma payının tamamını üstlenir (A6.2'deki kaçınmayan komşu kuralı). Neden: tek sırada takipçi liderin hemen arkasında; ORCA iki tarafa paylaştırınca lider rotadan itiliyor ve 3 İHA'da geçitte tıkanma oldu (benzetimde 186 s'de varış, hata 6 m). Kural sonrası 57,8 s, 0,66 m.
+- **Tek sıra hedefi:** Liderin uçtuğu yol saklanır (`Trail`, 0,5 m aralık); k. takipçinin hedefi bu yolda k·15 m geride, ileri besleme = |v_lider| · iz yönü. Böylece takipçi liderle aynı yolu izler (engelden kaçan yol).
+
+#### Benzetim sonuçları (AC10, giriş (26,13, 64,79); eski = A8.2 kodu aynı girişle)
+
+| Durum | Kod | Süre yan / sıra (s) | Geçiş süresi (s) | Geçiş dışı en büyük hata yan / sıra (m) | Gidişte en büyük hata (m) | Varışta hata (m) | Varış (s) | En yakın 3B, gidiş (m) | Engel içi (m) | Gidişte ORCA (adım) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| AC10, 2 İHA | eski (A8.2) | yalnız yan | – | – | 22,75 | **22,85** | 49,2 | 15,47 | 0 | 42 / 680 |
+| AC10, 2 İHA | yeni (A8.2b) | 13,1 / 26,3 | 10,9 | 5,58 / 2,55 | 21,22 | **1,14** | 55,3 | 12,97 | 0 | 29 / 788 |
+| AC10, 3 İHA | eski (A8.2) | yalnız yan | – | – | 11,63 | **10,94** | 52,3 | 15,66 | 0 | 72 / 1041 |
+| AC10, 3 İHA | yeni (A8.2b) | 15,8 / 23,8 | 10,1 | 6,18 / 2,10 | 22,05 | **0,66** | 57,8 | 12,85 | 0 | 183 / 1188 |
+| Açık alan, 2 İHA | yeni | 36,7 / 0 | – | 0,98 / – | 0,98 | 0,29 | 49,7 | 15,71 | 0 | 0 |
+| Açık alan, 3 İHA | yeni | 36,6 / 0 | – | 0,97 / – | 0,97 | 0,31 | 58,7 | 15,50 | 0 | 0 |
+| Açık alan, 4 İHA | yeni | 36,6 / 0 | – | 1,00 / – | 1,00 | 0,41 | 70,0 | 15,61 | 0 | 0 |
+
+- "Geçiş süresi": mod değiştikten sonra hatanın yeniden 1 m'nin altına inmesine kadar geçen süre. "Gidişte en büyük hata" geçiş anını da içerir: yan → sıra anında hedef 15 m'den fazla sıçrar (yandan arkaya), bu yüzden ~21 m. Bu bir hata değil, hedefin değişmesi.
+- **Sonuç:** AC10'da formasyon artık girişe **bozulmadan** varıyor (varışta hata 22,9 → 1,1 m; 10,9 → 0,7 m). Bedeli: varış 6 s geç (geçişte lider yavaşlıyor) ve İHA'lar arası en yakın mesafe 15,5 → 13,0 m (tek sırada takipçi arkada, irtifa farkı 5 m; ORCA sınırının üstünde).
+- **Geçiş dışı yan hatası 5,6–6,2 m:** İlk rota köşesinde (geçitten önce) dış taraftaki takipçi geride kalıyor. Açık alanda (tek ayak) bu yok.
+- AC10'da geçit girişe kadar sürdüğü için **yan yanaya dönüş AC10'da görülmüyor.** Dönüş, yapay bir geçitle (12 m aralık, x = 60–80 m, giriş (170, 0)) gösterildi: 2 İHA'da yan → sıra (10,8 s) → yan (19,6 s), 3 İHA'da 9,8 s / 22,9 s; geçişler dışında hata ≤ 1,02 m, engel içine giriş yok.
+
+#### Formasyonu bilen CBBA (madde 2)
+- **Dağılma noktası:** Lider (İHA-1, Bully'de küçük numara) giriş noktasında. Takipçi girişteki moda göre: yan → son rota ayağının yönüne göre 15 m yanda; sıra → liderin yolunda 15 m geride. Girişteki mod, geçiş kuralı yol boyunca uygulanarak bulunur (`formation.dispersal_points`). AC10 örneğinde: İHA-1 (26,13, 64,79), İHA-2 (19,53, 51,32), tek sıra. Benzetimdeki gerçek varış konumu bundan < 1,5 m farklı (test).
+- **Döngü sorunu:** Giriş noktası atamaya bağlı (ilk görevlerin ortalaması, plan A8), dağılma noktası da girişe bağlı. Sabit nokta yinelemesi (atama → giriş → dağılma → atama ...) denendi; AC10 8 görevde **salınıyor**, yakınsamıyor (4 yinelemede 4 farklı giriş).
+- **Kural (bizim seçimimiz):** tek geçiş. (1) Kalkış noktalarından CBBA → giriş noktası **sabitlenir**. (2) Dağılma noktaları hesaplanır. (3) CBBA dağılma noktalarından yeniden çalışır; uçulan atama budur. Formasyon (1)'deki girişe uçar. Böylece CBBA'nın varsaydığı başlangıç ile uçuştaki başlangıç aynı. CBBA'nın iç koduna dokunulmadı (`cbba_assign.plan_cbba_formation` yalnızca `starts` girdisini değiştirir; test: sonuç düz `plan_cbba(dağılma noktaları)` ile aynı).
+- **Karşılaştırma** (AC10, 8 görev, corrected, kapasite 1200 s). "Dönüşsüz": rota süresinden başlangıca dönüş ayağı çıkarılmış (uçuşta dönüş yok). Puan: CBBA'nın amaç fonksiyonu (indirimli ödül toplamı, λ = 0,95).
+
+| Atama | Başlangıç | İHA-1 görevleri | İHA-2 görevleri | Rota süresi İHA-1 / İHA-2 (s, dönüş dahil) | Dönüşsüz (s) | Toplam puan |
+|---|---|---|---|---|---|---|
+| Eski (kalkıştan) | kalkış | 25, 44, 43, 41 | 1ᵗ, 2ᵗ, 4, 3 | 161,1 / 116,1 | 127,6 / 77,4 | 1,426 |
+| Eski (kalkıştan) | dağılma (uçuşta gerçekte olan) | aynı | aynı | 126,1 / 92,7 | 110,6 / 66,0 | 2,891 |
+| Yeni (dağılmadan) | kalkış (karşılaştırma için) | 44, 25, 43ᵗ, 41ᵗ | 1ᵗ, 2ᵗ, 3ᵗ, 4ᵗ | 172,5 / 114,3 | 134,2 / 76,0 | 1,334 |
+| **Yeni (dağılmadan)** | **dağılma (uçulacak)** | 44, 25, 43ᵗ, 41ᵗ | 1ᵗ, 2ᵗ, 3ᵗ, 4ᵗ | 126,4 / 91,2 | 111,2 / 64,6 | **3,034** |
+
+ᵗ = görev veri setine göre ters yönde uçulur.
+
+- **Atama değişti:** İHA-1'de görev sırası (44 önce), İHA-2'de görev 3–4 sırası ve 3 görevin yönü değişti. Görev kümesi (kim hangi görevleri alıyor) aynı kaldı.
+- **Rota süreleri neredeyse aynı:** Dağılma noktasından uçulunca eski ve yeni atama arasında fark ≤ 1,5 s (en uzun dönüşsüz rota 110,6 → 111,2 s, 0,6 s uzun). Toplam puan %5 yüksek (2,891 → 3,034): CBBA puanı (erken bitirilen görev daha değerli) en büyüklüyor, en uzun rotayı (makespan) değil (Choi 2009; A6 notu).
+- **Asıl kazanç tutarlılık:** Eskiden CBBA kalkıştan (0, 0) uçulacağını varsayıyordu (rota 161,1 s); gerçekte İHA'lar görevlere girişten başlıyor. Artık CBBA'nın rota süresi, kapasite kontrolü ve uçuş öncesi mesafe kontrolü gerçekte uçulacak başlangıçla hesaplanıyor.
+- Çıktıda `fly_multi --formation` iki atamayı da yazdırır; atama değiştiyse "[ATAMA DEGISTI]" satırı çıkar. `run.json`'a `formation_plan` (giriş, dağılma noktaları) yazılır.
+
+**Testler** (`tests/test_formation.py`, +10 test, toplam 24): koridor algılama; izde 15 m geri nokta (köşe dahil); geçiş kuralı ve histerezis; yapay geçitte yan → sıra → yan (2/3 İHA); açık alanda geçiş yok; AC10'da tek sırada varış (hata < 1,5 m, 2/3 İHA); dağılma noktası ≈ benzetimdeki varış; formasyonlu CBBA = dağılma noktalarından düz CBBA çağrısı ve atamanın değiştiği.
+
+**Uçuşta beklenen** (komut A8.2 ile aynı, `--formation`): CBBA iki atamayı yazdırır; giriş (26,13, 64,79). Gidişte "Formasyon: yan yana", ~engellere yaklaşınca "Formasyon: tek sira (dar gecit)". İHA-2 girişte (19,5, 51,3) civarında olur ve görevlerine oradan başlar.
+
+#### Etkileşimler ve sınırlar (neyi kapsamıyor)
+- **Eşikler kaynaksız.** Bakış mesafesi (23,2 m) hareket modelinden türetildi; histerezis katsayısı 2, geçişte lider hızı v_max/2 ve kontrol sıklığı 1 s bizim seçimimiz. Desai 2001 / Das 2002'nin tam metnindeki geçiş kuralıyla karşılaştırılmadı (doğrulanmalı).
+- **Koridor genişliği dolaylı ölçülüyor.** Gerçek koridor genişliği hesaplanmıyor; "lider–yan yer bandı engele değiyor mu" bakılıyor. Takipçinin yeri sağ ya da solsa yalnızca o taraf kontrol edilir; karşı taraf açıksa aynayı (sol yer) denemek yok.
+- **Yalnızca iki şekil:** yan yana (V) ve tek sıra. Ara genişlik (ofseti daraltmak) yok. 3+ İHA'da V'nin bir kolu engele değerse hepsi tek sıraya geçer.
+- **Geçiş anında hata sıçrıyor** (hedef yandan arkaya ~21 m yer değiştiriyor) ve ~10 s'de 1 m'nin altına iniyor. Bu sürede formasyon "yok" sayılmalı.
+- **Lider önceliği ORCA'nın simetrisini bozuyor.** Lider takipçilerden kaçınmıyor; takipçi kaçınamazsa (ör. takipçi engel ile lider arasında sıkışırsa) güvenlik takipçinin kaçınmasına kalıyor. Benzetimde en yakın mesafe 12,85 m (gidiş), sorun görülmedi. Kurulum ve gidiş dışında (görev aşaması) ORCA eskisi gibi simetrik.
+- **Formasyonlu CBBA tek geçiş.** Giriş noktası kalkıştan atamayla sabitleniyor; yeni atamanın ilk görevleri bu girişin ortalaması olmayabilir (AC10 örneğinde yeni atamanın girişi (50,28, 66,29) olurdu). Sabit nokta yinelemesi salındığı için kullanılmadı.
+- **Dağılma noktası tahmin.** Lider = İHA-1 varsayılıyor (Bully, eşit pil). Uçuşta lider değişirse (İHA-1 düşerse) CBBA'nın varsaydığı başlangıç tutmaz; atama yeniden yapılmıyor. Benzetimdeki gerçek varış < 1,5 m farklı.
+- **`fake_mission` ve `live_markers` formasyonu bilmiyor:** çizilen rota hâlâ kalkıştan başlıyor (başlangıç noktası `send_assignment`'ta kalkış).
+- **CBBA'nın iç kodu ve D7 deneyleri değişmedi**; D7 formasyonsuz.
 
 ### Test planı (kod yazılınca)
 
