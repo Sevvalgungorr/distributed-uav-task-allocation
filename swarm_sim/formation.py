@@ -421,7 +421,8 @@ def simulate(starts, entry, env=None, obstacles=(), alt_step=SIM_ALT_STEP_M, bas
     step, detours, slot_key, slot_of = 0, {}, None, {}
     corridor, trail, mode = Corridor(obstacles), Trail(), YAN
     m.update({"modes": [], "err_by_mode": {YAN: 0.0, SIRA: 0.0}, "time_by_mode": {YAN: 0.0, SIRA: 0.0},
-              "steady_err_by_mode": {YAN: 0.0, SIRA: 0.0}, "transitions": []})
+              "steady_err_by_mode": {YAN: 0.0, SIRA: 0.0}, "transitions": [],
+              "mode_pos": [], "leader_path": None})       # A8.2c: çizim için (değişim yeri, lider yolu)
     trans_t0 = None                                  # mod değişti, hata henüz < 1 m'ye inmedi
 
     def plan_path(frm):
@@ -442,6 +443,7 @@ def simulate(starts, entry, env=None, obstacles=(), alt_step=SIM_ALT_STEP_M, bas
         if phase == "secim" and agreed:
             m["phase_t"]["secim"] = round(t, 1)
             phase, path = "kurulum", plan_path(p[leader])
+            m["leader_path"] = [tuple(p[leader])] + [tuple(q) for q in path]
             psi = math.atan2(path[0][1] - p[leader][1], path[0][0] - p[leader][0])
 
         states = {i: (tuple(p[i]), tuple(v[i]), alt[i]) for i in alive}
@@ -458,6 +460,7 @@ def simulate(starts, entry, env=None, obstacles=(), alt_step=SIM_ALT_STEP_M, bas
                 new_mode = next_mode(mode, corridor, p[leader], path, list(slot_of.values()), psi)
                 if new_mode != mode or not m["modes"]:
                     m["modes"].append((round(t, 1), new_mode))
+                    m["mode_pos"].append((round(t, 1), new_mode, (p[leader][0], p[leader][1])))
                     if m["modes"][1:] and phase == "gidis":
                         trans_t0 = t
                 mode = new_mode

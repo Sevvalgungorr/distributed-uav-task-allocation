@@ -300,7 +300,9 @@ async def main(scenario_path, task_lists, source="manual", reversed_lists=None, 
         # Görselleştirme arayüzü (A0.0.5): iki İHA'nın ataması TEK mesajda, başlangıç noktalarıyla
         events = MissionEventSender()
         events.send_assignment({u.expected_system_id: ids for u, ids in zip(uavs, task_lists)}, source,
-                               scenario_path, start={u.expected_system_id: s for u, s in zip(uavs, starts)},
+                               scenario_path,
+                               # A8.2c: --formation'da görev rotaları dağılma noktalarından çizilir
+                               start={u.expected_system_id: s for u, s in zip(uavs, mission_starts)},
                                reversed_flags={u.expected_system_id: r for u, r in zip(uavs, reversed_lists)},
                                obstacle_inflate_m=inflate_m)
         stop_clocks = asyncio.Event()
@@ -327,7 +329,7 @@ async def main(scenario_path, task_lists, source="manual", reversed_lists=None, 
             if formation:                                  # A8.2: lider seçimi + formasyonla gidiş
                 entry = (formation_plan["entry"] if formation_plan else
                          entry_point([plans[u.name]["tasks"][0].waypoints[0] for u in uavs]))
-                sh = formation_flight.Shared(uavs, board, entry, env, obstacles)
+                sh = formation_flight.Shared(uavs, board, entry, env, obstacles, events=events)
                 election = asyncio.create_task(formation_flight.election_loop(sh))
             try:
                 if formation:

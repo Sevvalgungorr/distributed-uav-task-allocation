@@ -1367,7 +1367,7 @@ python -m swarm_sim.fly_multi ~/suruiha/scenarios/AC10_0000.json --cbba correcte
 - **Lider düşmesi yalnızca benzetimde denendi.** `fly_multi`'de bir İHA'nın hatası bütün uçuşu durduruyor (mevcut güvenlik davranışı). Takipçi tarafında "lider yok → yerinde bekle" kuralı var, ama uçuşta denenmedi.
 - **Yalnızca 2 İHA uçuşu var.** `fly_multi` iki İHA için yazılmış; 3+ İHA (V şekli) yalnızca benzetimde.
 - **Toplanma (F3) ve formasyonla dönüş (F4) yok.**
-- **`fake_mission` (uçuşsuz Gazebo çizimi) formasyonu göstermiyor.**
+- **`fake_mission` (uçuşsuz Gazebo çizimi) formasyonu göstermiyor.** *(A8.2c'de `--formation` eklendi.)*
 - **Haberleşme tek betik içinde.** Konum ve hız Board'dan, lider seçimi `comms.Bus`'tan geliyor. A9'da MAVLink'e taşınacak.
 - **Formasyon süresi görev tamamlama süresine dahil değil** (plan: F1 ayrı raporlanır). Grøntved karşılaştırması yalnızca F2 üzerinden.
 - **Formasyon CBBA'yı etkilemiyor.** Formasyon yalnızca gidişte; görev puanı ve atama değişmiyor. Projenin ana konusu dağıtık görev paylaşımı olarak kalıyor.
@@ -1444,8 +1444,34 @@ Kullanıcı isteği: A8.2'de yan yana (15 m) formasyon AC10 engellerinin arasın
 - **Lider önceliği ORCA'nın simetrisini bozuyor.** Lider takipçilerden kaçınmıyor; takipçi kaçınamazsa (ör. takipçi engel ile lider arasında sıkışırsa) güvenlik takipçinin kaçınmasına kalıyor. Benzetimde en yakın mesafe 12,85 m (gidiş), sorun görülmedi. Kurulum ve gidiş dışında (görev aşaması) ORCA eskisi gibi simetrik.
 - **Formasyonlu CBBA tek geçiş.** Giriş noktası kalkıştan atamayla sabitleniyor; yeni atamanın ilk görevleri bu girişin ortalaması olmayabilir (AC10 örneğinde yeni atamanın girişi (50,28, 66,29) olurdu). Sabit nokta yinelemesi salındığı için kullanılmadı.
 - **Dağılma noktası tahmin.** Lider = İHA-1 varsayılıyor (Bully, eşit pil). Uçuşta lider değişirse (İHA-1 düşerse) CBBA'nın varsaydığı başlangıç tutmaz; atama yeniden yapılmıyor. Benzetimdeki gerçek varış < 1,5 m farklı.
-- **`fake_mission` ve `live_markers` formasyonu bilmiyor:** çizilen rota hâlâ kalkıştan başlıyor (başlangıç noktası `send_assignment`'ta kalkış).
+- **`fake_mission` ve `live_markers` formasyonu bilmiyor:** çizilen rota hâlâ kalkıştan başlıyor (başlangıç noktası `send_assignment`'ta kalkış). *(A8.2c'de düzeltildi.)*
 - **CBBA'nın iç kodu ve D7 deneyleri değişmedi**; D7 formasyonsuz.
+
+### A8.2c — Gazebo çizimi `--formation` uçuşuna uyumlu (14 Aralık 2026; uçuşsuz denendi, Gazebo'da görülmedi)
+
+Kullanıcı isteği: (1) liderin formasyonla gidiş yolu ayrı çizgi, (2) CBBA görev rotaları dağılma noktalarından, (3) şekil değişince live_markers terminalinde ve mümkünse Gazebo'da kısa yazı. Var olan çizimler değişmedi.
+
+- **Arayüz (A0.0.5'e ek, isteğe bağlı):** yeni mesaj türü `formation` (`swarm_sim/mission_events.py`):
+  - `event: "path"`: lider kimliği + gidiş yolu (liderin o anki konumu dahil, `formation.leader_path`). Lider yolu planlayınca bir kez gönderilir (`formation_flight.leader_leg`).
+  - `event: "mode"`: `"yan"` / `"sira"` + liderin o anki konumu. Şekil değişince gönderilir (`formation_flight._update_mode`; ilk şekil de).
+  - Eski alıcılar bu türü "bilinmeyen mesaj" diye uyarıp geçer; eski mesajlar değişmedi.
+- **(1) Gidiş yolu:** lider renginin açık tonunda (`FORMATION_PATH_LIGHTEN` 0,35), **noktalı** (0,4 m çizgi / 0,8 m boşluk) ve görev rotasından kalın (0,35 m). Görev rotası kesik (1 m / 0,6 m, 0,2 m) olarak kaldı. Kimlik: İHA aralığında `+51` (rota `+50`'nin yanı).
+- **(2) Görev rotaları dağılma noktasından:** `fly_multi --formation` atama mesajındaki `start`'ı dağılma noktalarıyla gönderir (A8.2b'deki `formation_plan`). Formasyonsuz uçuşta `start` eskisi gibi kalkış noktası.
+- **(3) Şekil yazısı:**
+  - Terminal: live_markers `>>> Formasyon: TEK SIRA (dar gecit) (lider IHA 1, (8.5, 22.8))` satırını yazar.
+  - Gazebo: değişimin olduğu yerde zemine "YAN YANA" (beyaz) / "TEK SIRA" (sarı) yazısı, 2,5 m harf. Eski yazılar kalır; değişimlerin nerede olduğu görünür. Aynı şekil tekrar bildirilirse yeni yazı çıkmaz.
+  - **Neden işaretçinin TEXT türü değil:** Gazebo Harmonic ogre2 ile çiziyor; gz-rendering'de yazı nesnesi (`OgreText`) yalnızca ogre1 kütüphanesinde var (`strings` ile sembol kontrolü). TEXT işaretçisinin görünmeyeceği tahmin ediliyor; **denenmedi.** Bunun yerine harfler çizgi parçalarıyla (4 × 6 ızgara, `swarm_viz/label.py`) zemine üçgen listesi olarak çizilir.
+- **Uçuşsuz deneme:** `python -m swarm_viz.fake_mission --two --cbba corrected --tasks 1 2 3 4 25 44 43 41 --formation`. CBBA dağılma noktalarından çalışır, gidiş `formation.simulate` ile hesaplanır ve 4 kat hızlı oynatılır (test ayarı `FAKE_FORMATION_SPEEDUP`). Sonra görev olayları gelir. 14 Aralık'ta gerçek UDP üzerinden bir dinleyiciyle (MissionView) denendi: 22 çizim isteği, uyarı yok; yazılar (0,0, −1,2)'de YAN YANA ve (8,5, 22,8)'de TEK SIRA. **Gazebo açık değildi; görüntü kullanıcı tarafından kontrol edilmeli.**
+- **Testler** (`tests/test_formation_viz.py`, 6 test; `test_formation.py` uçtan uca testine mesaj kontrolü eklendi): mesaj biçimi ve hatalı şekil; yazı parçalarının kutu içinde kalması ve bütün harflerin tanımlı olması; MissionView istekleri (tekrar eden şekilde yazı yok); işaretçi kimliklerinin çakışmaması ve yeni atamada silinmesi; fake_mission uçtan uca (sıra: atama → kalkış → yol → şekiller → görevler; `start` = dağılma noktası); `--formation`'ın yalnız `--two --cbba` ile çalışması.
+
+#### Etkileşimler ve sınırlar (neyi kapsamıyor)
+- **Gazebo'da görülmedi.** Renk, kalınlık ve yazı boyutu sabit kamerada denenmeden seçildi (görselleştirme ayarı); okunmazsa `viz_config` "Formasyon" bölümünden değiştirilir.
+- **Yalnızca liderin yolu çiziliyor.** Takipçinin formasyondaki gerçek yolu canlı izde (iz şeridi) görünür; planlanmış bir takipçi yolu yok.
+- **Yol uçuş başında bir kez gönderiliyor.** Gidişte lider değişirse (lider düşerse) yeni liderin yolu gönderilmiyor; `formation_flight` yolu da yeniden planlamıyor (A8.2 sınırı).
+- **Dağılma noktası tahmin** (A8.2b): görev rotasının başı (İHA-2 için (19,5, 51,3)) İHA'nın gerçek varış konumundan ~1 m farklı olabilir; rota çizgisi o noktadan başlar.
+- **Yazı yönü sabit** (+x boyunca, kamera güneyden bakıyor). Kamera döndürülürse yazı ters ya da yan görünebilir.
+- **fake_mission'daki gidiş benzetimden**, PX4 dinamiği yok; zamanlar 4 kat hızlı.
+- **`live_markers` kapanınca** formasyon çizimleri de silinir (bütün grup); yeni atama mesajı da siler.
 
 ### Test planı (kod yazılınca)
 

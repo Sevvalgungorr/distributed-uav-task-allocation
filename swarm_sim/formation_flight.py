@@ -41,7 +41,7 @@ DT = 1.0 / SETPOINT_RATE_HZ
 class Shared:
     """İki İHA'nın formasyon görevlerinin ortak durumu (tek betik; A9'da mesajlarla taşınacak)."""
 
-    def __init__(self, uavs, board, entry, env, obstacles):
+    def __init__(self, uavs, board, entry, env, obstacles, events=None):
         self.ids = [u.expected_system_id for u in uavs]          # Sistem ID 1, 2, ...
         self.bus = comms.Bus(network.full_graph(len(uavs)))
         self.nodes = {sid: BullyNode(k, comms.Transport(self.bus, k)) for k, sid in enumerate(self.ids)}
@@ -51,6 +51,7 @@ class Shared:
         self.slot_key, self.slot_of, self.errors = None, {}, {}
         self.corridor, self.trail, self.mode = fm.Corridor(obstacles), fm.Trail(), fm.YAN   # A8.2b
         self.modes = []
+        self.events = events          # A8.2c: MissionEventSender (görselleştirme); None -> gönderilmez
 
     def now(self):
         return time.monotonic()
@@ -102,6 +103,8 @@ def _update_mode(sh, p_leader):
     if new != sh.mode or not sh.modes:
         sh.modes.append(new)
         print(f"  Formasyon: {'yan yana' if new == fm.YAN else 'tek sira (dar gecit)'}")
+        if sh.events is not None:
+            sh.events.send_formation_mode(sh.leader_sid() or 0, new, p_leader)
     sh.mode = new
 
 
@@ -112,6 +115,8 @@ async def leader_leg(uav, plan, sh, offboard):
     frame, raw = plan["frame"], plan["offboard"]
     here = sh.board.state[sid][0]
     sh.path = fm.leader_path(sh.env, here, sh.entry)
+    if sh.events is not None:                              # A8.2c: çizim için gidiş yolu (başlangıç dahil)
+        sh.events.send_formation_path(sid, [tuple(here)] + [tuple(q) for q in sh.path])
     sh.psi = math.atan2(sh.path[0][1] - here[1], sh.path[0][0] - here[0])
     _update_mode(sh, here)
     print(f"  {tag}Lider: kurulum icin bekliyor; giris noktasi ({sh.entry[0]:.1f}, {sh.entry[1]:.1f}), "

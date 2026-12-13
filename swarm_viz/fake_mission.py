@@ -10,6 +10,9 @@ Kullanım (Gazebo ve live_markers açıkken):
   python -m swarm_viz.fake_mission --two                   # iki İHA: fly_multi.DEFAULT_ASSIGNMENT
   python -m swarm_viz.fake_mission --two --cbba corrected  # iki İHA: aynı 8 görevi CBBA paylaştırır
   python -m swarm_viz.fake_mission --two --cbba corrected --tasks 1 2 3 4 25 44 43 41
+  python -m swarm_viz.fake_mission --two --cbba corrected --tasks 1 2 3 4 25 44 43 41 --formation
+      (A8.2c: CBBA dağılma noktalarından; formasyon gidişi uçuşsuz benzetimden (formation.simulate) alınır:
+       lider yolu ve şekil değişimleri FAKE_FORMATION_SPEEDUP kat hızlı gönderilir, sonra görev olayları)
 """
 
 import argparse
@@ -25,6 +28,7 @@ DEFAULT_SCENARIO = "scenarios/AC10_0000.json"
 STEP_S = 3.0          # Test ayarı: tek İHA'da olaylar arası bekleme (s); gerçek uçuş süresini temsil etmez
 FAKE_SPEED_MS = 10.0  # Test ayarı (--two): şerit süresi = uzunluk / bu hız; gerçek hız (3 m/s) değil, hızlandırılmış
 FAKE_TRANSIT_S = 1.5  # Test ayarı (--two): iki şerit arası bekleme
+FAKE_FORMATION_SPEEDUP = 4.0   # Test ayarı (--formation): benzetimdeki gidiş süresi bu kadar kısaltılarak oynatılır
 
 
 def run(scenario, tasks, uav, step, sender=None, sleep=time.sleep):
@@ -59,8 +63,30 @@ def schedule_two(scenario, assignment, speed=FAKE_SPEED_MS, transit=FAKE_TRANSIT
     return [heapq.heappop(out) for _ in range(len(out))]
 
 
+def formation_replay(sim, sender, sleep=time.sleep, speedup=FAKE_FORMATION_SPEEDUP, leader_sid=1):
+    """formation.simulate() çıktısını (lider yolu, şekil değişimleri) arayüz mesajı olarak oynatır."""
+    if sim.get("leader_path"):
+        print(f"  Formasyon yolu (lider IHA {leader_sid}): "
+              + " -> ".join(f"({x:.1f}, {y:.1f})" for x, y in sim["leader_path"]))
+        sender.send_formation_path(leader_sid, sim["leader_path"])
+    t0 = sim["mode_pos"][0][0] if sim.get("mode_pos") else 0.0
+    now = 0.0
+    for t, mode, pos in sim.get("mode_pos", []):
+        wait = (t - t0) / speedup
+        sleep(max(0.0, wait - now))
+        now = wait
+        print(f"  {t:5.1f} s (benzetim)  Formasyon: {'yan yana' if mode == 'yan' else 'tek sira (dar gecit)'}"
+              f" ({pos[0]:.1f}, {pos[1]:.1f})")
+        sender.send_formation_mode(leader_sid, mode, pos)
+    end = sim["phase_t"].get("gidis")
+    if end is not None:
+        sleep(max(0.0, (end - t0) / speedup - now))
+        print(f"  {end:5.1f} s (benzetim)  Lider giris noktasina vardi; formasyon birakiliyor")
+
+
 def run_two(scenario, assignment, starts, sender=None, sleep=time.sleep, source="manual", reversed_flags=None,
-            obstacle_inflate_m=None):
+            obstacle_inflate_m=None, before_tasks=None):
+    """before_tasks: kalkıştan sonra, görevlerden önce çağrılır (sender) — --formation gidişi için (A8.2c)."""
     sender = sender or MissionEventSender()
     print(f"Atama gonderiliyor (tek mesaj, kaynak {source}): {assignment}, baslangiclar {starts} ({scenario})")
     extra = {} if obstacle_inflate_m is None else {"obstacle_inflate_m": obstacle_inflate_m}
@@ -74,6 +100,8 @@ def run_two(scenario, assignment, starts, sender=None, sleep=time.sleep, source=
     sleep(STEP_S)
     for uav in assignment:
         sender.send_event(uav, "takeoff")
+    if before_tasks is not None:
+        before_tasks(sender)
     now = 0.0
     for t, uav, event, task in schedule_two(scenario, assignment):
         sleep(t - now)
@@ -96,8 +124,14 @@ def cli():
                    help="--cbba ile: IHA-2 ek irtifasi, m (varsayilan params.SIM_ALT_STEP_M); yalnizca mesafe kontrolu")
     p.add_argument("--cbba", choices=("paper_compat", "corrected"),
                    help="--two ile: atamayi CBBA yapsin (--tasks verilmezse DEFAULT_ASSIGNMENT'taki 8 gorev)")
+    p.add_argument("--formation", action="store_true",
+                   help="--two --cbba ile: formasyonla gidis (A8.2c); rotalar dagilma noktalarindan")
     a = p.parse_args()
-    if a.two and a.cbba:
+    if a.formation and not (a.two and a.cbba):
+        p.error("--formation yalnizca --two --cbba ile")
+    if a.formation:
+        cli_formation(a)
+    elif a.two and a.cbba:
         from swarm_sim import cbba_assign
         from swarm_sim.fly_multi import DEFAULT_ASSIGNMENT, start_points
         ids = a.tasks if "--tasks" in sys.argv else [t for v in DEFAULT_ASSIGNMENT.values() for t in v]
@@ -121,6 +155,28 @@ def cli():
         run_two(a.scenario, DEFAULT_ASSIGNMENT, starts)
     else:
         run(a.scenario, a.tasks, a.uav, a.step)
+
+
+def cli_formation(a, sleep=time.sleep, sender=None):
+    """--two --cbba --formation: fly_multi --formation'ın gönderdiği mesajların aynısı (uçuşsuz)."""
+    from swarm_core.dataset import load_obstacles
+    from swarm_sim import cbba_assign
+    from swarm_sim import formation as fm
+    from swarm_sim.fly_multi import DEFAULT_ASSIGNMENT, start_points
+    ids = a.tasks if "--tasks" in sys.argv else [t for v in DEFAULT_ASSIGNMENT.values() for t in v]
+    depots = start_points(a.scenario, 2)
+    base, al, entry, disp, fmode = cbba_assign.plan_cbba_formation(a.scenario, ids, depots, a.cbba)
+    print(f"CBBA ({a.cbba}) kalkistan: {base.assignment}")
+    print(f"CBBA ({a.cbba}) dagilma noktalarindan (cizilen): {al.assignment}; giris ({entry[0]:.2f}, {entry[1]:.2f}),"
+          f" dagilma " + ", ".join(f"IHA-{i} ({x:.2f}, {y:.2f})" for i, (x, y) in enumerate(disp, start=1)))
+    inflate = cbba_assign.flight_inflate_m(a.cbba)
+    env = cbba_assign.flight_environment(a.scenario, inflate)
+    sim = fm.simulate(depots, entry, env=env, obstacles=load_obstacles(a.scenario))
+    starts = dict(zip((1, 2), disp))
+    run_two(a.scenario, al.assignment, starts, sender=sender, sleep=sleep, source="cbba",
+            reversed_flags=al.reversed, obstacle_inflate_m=inflate,
+            before_tasks=lambda snd: formation_replay(sim, snd, sleep=sleep))
+    return sim
 
 
 if __name__ == "__main__":

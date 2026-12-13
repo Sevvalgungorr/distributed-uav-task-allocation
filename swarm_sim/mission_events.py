@@ -1,6 +1,7 @@
 """Görselleştirme arayüzünün gönderen tarafı: görev ataması ve görev olayları.
 
-Arayüzün tanımı: docs/cbba_plan.md, bölüm A0.0.5.
+Arayüzün tanımı: docs/cbba_plan.md, bölüm A0.0.5. `formation` mesajı A8.2c'de eklendi (isteğe bağlı; eski
+alıcılar bilinmeyen tür diye uyarıp geçer).
 
 - Mesajlar JSON'dur ve yerel UDP ile "gönder ve unut" biçiminde gönderilir.
 - Dinleyen yoksa ya da ağ hatası olursa sessizce geçilir; uçuş kodu asla beklemez
@@ -88,6 +89,26 @@ def build_event(uav, event, task=None, now=None):
     return message
 
 
+FORMATION_MODES = ("yan", "sira")   # A8.2b: yan yana / tek sıra (swarm_sim/formation.py YAN, SIRA)
+
+
+def build_formation_path(leader, path, now=None):
+    """`formation` mesajı, olay "path" (A8.2c): liderin formasyonla gidiş yolu [(x, y), ...] (başlangıç dahil)."""
+    pts = [[float(p[0]), float(p[1])] for p in path]
+    if len(pts) < 2:
+        raise ValueError("formasyon yolu en az 2 nokta olmali")
+    return {"type": "formation", "time": time.time() if now is None else now, "event": "path",
+            "leader": int(leader), "path": pts}
+
+
+def build_formation_mode(leader, mode, position, now=None):
+    """`formation` mesajı, olay "mode" (A8.2c): formasyon şekli değişti; position = o anki lider konumu (x, y)."""
+    if mode not in FORMATION_MODES:
+        raise ValueError(f"Bilinmeyen formasyon sekli: {mode!r} (izin verilenler: {FORMATION_MODES})")
+    return {"type": "formation", "time": time.time() if now is None else now, "event": "mode",
+            "leader": int(leader), "mode": mode, "position": [float(position[0]), float(position[1])]}
+
+
 class MissionEventSender:
     """Atama ve olay mesajlarını yerel UDP'ye gönderir; ağ hatalarını yutar."""
 
@@ -108,6 +129,12 @@ class MissionEventSender:
 
     def send_event(self, uav, event, task=None):
         self._send(build_event(uav, event, task))
+
+    def send_formation_path(self, leader, path):
+        self._send(build_formation_path(leader, path))
+
+    def send_formation_mode(self, leader, mode, position):
+        self._send(build_formation_mode(leader, mode, position))
 
     def close(self):
         self._sock.close()

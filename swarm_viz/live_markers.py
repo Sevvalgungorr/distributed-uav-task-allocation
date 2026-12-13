@@ -17,6 +17,8 @@ Veri:
   saydam dolgu; dairenin dışında gidiş yönünü gösteren küçük ok (yavaşken gizlenir)
 - (ROUTE_ENABLED) Planlanan rota: iz yüksekliğinde (zemin), İHA renginde kesik şerit (ton: ROUTE_LIGHTEN) (swarm_viz/route.py)
 - Aktif şerit (İHA renginde) ve biten şerit (yeşil): zeminde, gri şeridin üstünde
+- (A8.2c, --formation uçuşunda) liderin formasyonla gidiş yolu: noktalı, lider renginin açık tonu; şekil
+  değişince (yan yana / tek sıra) değişim yerinde zemine "YAN YANA" / "TEK SIRA" yazısı ve terminalde satır
 İHA'nın kendisi büyütülmüş model olarak görünür (swarm_viz/uav_model.py).
 LEGACY (30 Kasım 2026): İHA üstündeki küre + çubuk artık çizilmiyor (uav_markers, kullanılmıyor).
 
@@ -57,10 +59,11 @@ def marker_ids(system_id):
     """Her İHA'ya 1000'lik bir kimlik aralığı: küre, çubuk, daire, rota, iz parçaları."""
     base = system_id * 1000
     return {"sphere": base + 1, "stem": base + 2, "fill": base + 3, "rim": base + 4, "arrow": base + 5,
-            "alt": base + 6, "route": base + 50, "trail": base + 100}
+            "alt": base + 6, "route": base + 50, "formation": base + 51, "trail": base + 100}
 
 
 LANE_ID_BASE = 1_000_000   # şerit vurguları: LANE_ID_BASE + görev numarası (İHA aralıklarıyla çakışmaz)
+LABEL_ID_BASE = 2_000_000  # formasyon etiketleri (A8.2c): LABEL_ID_BASE + sıra numarası
 
 
 def mission_markers(requests, drawn):
@@ -80,7 +83,20 @@ def mission_markers(requests, drawn):
             rgb = uav_color(uav) if state == "active" else cfg.LANE_DONE_COLOR
             out.append(gm.triangle_list(LANE_ID_BASE + task, verts, rgb))
             drawn.add(LANE_ID_BASE + task)
+        elif req[0] == "formation_path" and cfg.FORMATION_PATH_ENABLED:
+            _, leader, verts = req
+            mid = marker_ids(leader)["formation"]
+            out.append(gm.triangle_list(mid, verts, rt.lighten(uav_color(leader), cfg.FORMATION_PATH_LIGHTEN)))
+            drawn.add(mid)
+        elif req[0] == "formation_mode":
+            _, mode, _, _, k, verts = req
+            out.append(gm.triangle_list(LABEL_ID_BASE + k, verts, cfg.FORMATION_LABEL_COLOR[mode]))
+            drawn.add(LABEL_ID_BASE + k)
     return out
+
+
+def describe_mode(mode):
+    return {"yan": "YAN YANA", "sira": "TEK SIRA (dar gecit)"}.get(mode, str(mode))
 
 
 class _MissionProtocol(asyncio.DatagramProtocol):
@@ -115,6 +131,11 @@ async def mission_listener(client):
                     print(f"  Rota: IHA {req[1]}, gorevler {view.assignment[req[1]]}")
                 elif req[0] == "lane":
                     print(f"  Serit {req[1]}: {'aktif' if req[2] == 'active' else 'bitti'} (IHA {req[3]})")
+                elif req[0] == "formation_path":
+                    print(f"  Formasyon yolu: lider IHA {req[1]}")
+                elif req[0] == "formation_mode":
+                    print(f"  >>> Formasyon: {describe_mode(req[1])} (lider IHA {req[2]}, "
+                          f"({req[3][0]:.1f}, {req[3][1]:.1f}))")
             for m in mission_markers(requests, drawn):
                 await asyncio.to_thread(client.send, m)
     finally:

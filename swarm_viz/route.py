@@ -6,6 +6,7 @@ Plan: docs/cbba_plan.md, A0.4.1.
 Veri yalnızca A0.0.5 arayüzünden gelir (swarm_sim/mission_events.py):
 - `assignment`: senaryo dosyası, her İHA'nın görev sırası, isteğe bağlı `reversed`
 - `event`: task_started / task_finished
+- `formation` (A8.2c, isteğe bağlı): liderin gidiş yolu ("path") ve şekil değişimi ("mode")
 Böylece CBBA eklendiğinde (source="cbba") bu kod değişmez.
 
 Rota, İHA'nın gerçekten uçtuğu yolla aynıdır: geçişler fly_task.transit_waypoints ile
@@ -130,6 +131,8 @@ class MissionView:
       ("route", uav, vertices)        -> İHA'nın rotası (TRIANGLE_LIST)
       ("lane", task_id, state, uav, vertices)  state: "active" | "done"
       ("clear", None)                 -> önceki atamanın bütün çizimleri silinsin
+      ("formation_path", leader, vertices)       -> liderin formasyonla gidiş yolu (noktalı, A8.2c)
+      ("formation_mode", mode, leader, (x, y), k, vertices)  -> şekil değişti; zemine k. etiket
     Uyarılar `warnings` listesine eklenir (terminale yazdırılır).
     """
 
@@ -139,6 +142,8 @@ class MissionView:
         self.assignment = {}
         self.lane_state = {}
         self.warnings = []
+        self.formation_mode = None
+        self.label_count = 0
 
     def handle_bytes(self, data):
         try:
@@ -154,6 +159,8 @@ class MissionView:
             return self._assignment(msg)
         if kind == "event":
             return self._event(msg)
+        if kind == "formation":
+            return self._formation(msg)
         self.warnings.append(f"Bilinmeyen mesaj turu: {kind!r}")
         return []
 
@@ -199,3 +206,34 @@ class MissionView:
         a, b = self.scenario.lanes[task]
         width = cfg.LANE_ACTIVE_WIDTH_M if state == "active" else cfg.LANE_DONE_WIDTH_M
         return [("lane", task, state, int(msg.get("uav", 0)), quad(a, b, width, cfg.LANE_Z_M))]
+
+    def _formation(self, msg):
+        """A8.2c: formasyon mesajları. Atamadan bağımsız (senaryo gerekmez)."""
+        event, leader = msg.get("event"), int(msg.get("leader", 0))
+        if event == "path":
+            pts = [(float(p[0]), float(p[1])) for p in msg.get("path", [])]
+            if len(pts) < 2:
+                self.warnings.append("Formasyon yolu 2 noktadan kisa; cizilmedi.")
+                return []
+            verts = []
+            for a, b in dashes(pts, cfg.FORMATION_PATH_DASH_M, cfg.FORMATION_PATH_GAP_M):
+                verts.extend(quad(a, b, cfg.FORMATION_PATH_WIDTH_M, self.route_z))
+            return [("formation_path", leader, verts)]
+        if event == "mode":
+            from swarm_viz.label import text_triangles
+            mode = msg.get("mode")
+            if mode not in cfg.FORMATION_LABEL_TEXT:
+                self.warnings.append(f"Bilinmeyen formasyon sekli: {mode!r}")
+                return []
+            if mode == self.formation_mode:
+                return []                               # aynı şekil tekrar bildirildi: yeni etiket yok
+            self.formation_mode = mode
+            x, y = (float(v) for v in msg.get("position", (0.0, 0.0)))
+            dx, dy = cfg.FORMATION_LABEL_OFFSET_M
+            verts = text_triangles(cfg.FORMATION_LABEL_TEXT[mode], (x + dx, y + dy), cfg.FORMATION_LABEL_HEIGHT_M,
+                                   cfg.FORMATION_LABEL_STROKE_M, cfg.FORMATION_LABEL_Z_M)
+            k = self.label_count
+            self.label_count += 1
+            return [("formation_mode", mode, leader, (x, y), k, verts)]
+        self.warnings.append(f"Bilinmeyen formasyon olayi: {event!r}")
+        return []

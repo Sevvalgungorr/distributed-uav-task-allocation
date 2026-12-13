@@ -206,13 +206,16 @@ def test_formation_flight_end_to_end_fake_px4(monkeypatch):
     monkeypatch.setattr("builtins.print", lambda *a, **k: None)
     for sid, dr in drones.items():
         board.update(sid, dr.dataset(), (0.0, 0.0), -dr.d)
+    events = SimpleNamespace(sent=[])                                  # A8.2c: görselleştirme mesajları
+    events.send_formation_path = lambda leader, path: events.sent.append(("path", leader, list(path)))
+    events.send_formation_mode = lambda leader, mode, pos: events.sent.append(("mode", leader, mode))
     uavs = [SimpleNamespace(prefix=f"[IHA{sid}] ", expected_system_id=sid, telemetry=drones[sid]) for sid in (1, 2)]
     plans = {sid: {"offboard": drones[sid], "frame": fly_task.LocalFrame(0.0, 0.0, *drones[sid].start),
                    "board": board, "avoid": True, "obstacles": (), "down_m": drones[sid].d, "yaw_deg": 0.0}
              for sid in (1, 2)}
 
     async def run():
-        sh = formation_flight.Shared(uavs, board, OPEN_ENTRY, None, ())
+        sh = formation_flight.Shared(uavs, board, OPEN_ENTRY, None, (), events=events)
         election = asyncio.create_task(formation_flight.election_loop(sh))
         leader = await formation_flight.wait_for_leader(sh)
 
@@ -232,6 +235,9 @@ def test_formation_flight_end_to_end_fake_px4(monkeypatch):
     assert sh.errors[2] < 1.0                                                              # takipçi yerinde
     assert math.dist(plans[2]["start"], OPEN_ENTRY) == pytest.approx(FORMATION_OFFSET_M, abs=1.0)
     assert track["min3d"] >= 5.8
+    assert events.sent[0][0] == "path" and events.sent[0][1] == 1                          # lider yolu gönderildi
+    assert events.sent[0][2][-1] == pytest.approx(OPEN_ENTRY)
+    assert [e for e in events.sent if e[0] == "mode"] == [("mode", 1, "yan")]             # açık alan: yalnız yan
 
 
 # ---------- A8.2b: dar geçitte tek sıra, açıkta yan yana ----------

@@ -106,3 +106,19 @@ LANE_Z_M = 0.03                   # zemin; gri şeridin (0,01 m) üstü, dairede
 LANE_ACTIVE_WIDTH_M = 0.5         # taranan şerit: İHA renginde
 LANE_DONE_WIDTH_M = 0.35          # biten şerit: yeşil
 LANE_DONE_COLOR = (0.20, 0.80, 0.25)   # not: İHA-3 rengine yakın; 3+ İHA'da İHA-3 rengi değişecek
+
+# --- Formasyon (A8.2c; swarm_viz/route.py, label.py) ---
+# Liderin formasyonla gidiş yolu: görev rotasından ayırt edilsin diye NOKTALI (kısa çizgi, uzun boşluk) ve
+# daha kalın, lider renginin açık tonunda. Görselleştirme ayarları.
+FORMATION_PATH_ENABLED = True
+FORMATION_PATH_DASH_M = 0.4
+FORMATION_PATH_GAP_M = 0.8
+FORMATION_PATH_WIDTH_M = 0.35
+FORMATION_PATH_LIGHTEN = 0.35
+# Şekil değişince zemine yazı: değişimin olduğu yerde (lider konumu) bırakılır, eskileri kalır (geçmiş görünsün).
+FORMATION_LABEL_HEIGHT_M = 2.5            # harf yüksekliği; AC10 (100 m) sabit kamerada okunur boyut
+FORMATION_LABEL_STROKE_M = 0.3
+FORMATION_LABEL_OFFSET_M = (2.0, 2.0)     # lider konumundan sağ-üste kaydırma (yazı rotayı örtmesin)
+FORMATION_LABEL_Z_M = 0.12                # rota ve izin (0,10–0,20 m) arasında/üstünde
+FORMATION_LABEL_TEXT = {"yan": "YAN YANA", "sira": "TEK SIRA"}
+FORMATION_LABEL_COLOR = {"yan": (0.95, 0.95, 0.95), "sira": (1.00, 0.85, 0.25)}
