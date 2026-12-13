@@ -95,3 +95,14 @@ LEADER_HEARTBEAT_TIMEOUT_S = 5.0
 # seçimini bitirmesine süre).
 ELECTION_ANSWER_TIMEOUT_S = LEADER_HEARTBEAT_PERIOD_S
 ELECTION_COORDINATOR_TIMEOUT_S = 2.0 * LEADER_HEARTBEAT_PERIOD_S
+
+# --- Formasyon (A8.2, 14 Aralık 2026; plan: docs/cbba_plan.md "A8", kullanıcı onayı 8 Aralık 2026) ---
+# Katman 1: lider–takipçi [Desai vd. 2001 kavramı], katman 2: Reynolds 1987 kuralları, son katman ORCA.
+# Değerlerin akademik kaynağı yok -> BİZİM SEÇİMİMİZ (simülasyon ayarı, deney parametresi değil).
+FORMATION_OFFSET_M = 15.0          # |d_i|: ORCA bileşik çapı 11 m (AVOID_RADIUS_M) + pay
+FORMATION_KP = 0.5                 # k_p (1/s): ofset hatası ~2 s'de yarıya
+REYNOLDS_W_SEP = 1.0               # ayrılma (en baskın, güvenlik)
+REYNOLDS_W_ALI = 0.5               # hizalanma
+REYNOLDS_W_COH = 0.3               # bir arada kalma (en zayıf)
+REYNOLDS_NEIGHBOUR_RADIUS_M = 30.0  # komşuluk yarıçapı = 2 × ofset
+FORMATION_READY_ERROR_M = 1.0      # kurulum bitti sayılır: her takipçinin hatası < 1 m (A8 test planı madde 1)

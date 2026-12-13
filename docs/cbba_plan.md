@@ -1132,7 +1132,7 @@ Kaynak: `docs/proje_tanimi.md` (13 numaralı projenin tam metni). Tablo metni c�
   3. Kaçınma sırasında İHA tarama şeridinden sapar; o kısım şerit boyunca taranmamış olur (kapsama ölçümünde dikkate alınmalı).
   4. Benzetim nokta modeli; PX4 dinamiği Gazebo'da doğrulanmalı.
 
-## A8 — Lider seçimi ve formasyon koruma (PLAN, 8 Aralık 2026; lider seçimi kodu A8.1, 12 Aralık 2026; formasyon kodu yok)
+## A8 — Lider seçimi ve formasyon koruma (PLAN, 8 Aralık 2026; lider seçimi kodu A8.1, 12 Aralık 2026; formasyon kodu A8.2, 14 Aralık 2026)
 
 Durum: **plan onaylandı (kullanıcı, 8 Aralık 2026); kod henüz yok.** Lider kalp atışı zaman aşımı: 1 s → 3 s → **5 s** (kullanıcı, 8 Aralık 2026; kaynaklı, aşağıda). Kullanıcı kararları (8 Aralık 2026): formasyon iki katmanlı (lider–takipçi + Reynolds kuralları); senaryo kalkış → formasyonla gidiş → dağılma ve CBBA görevleri → toplanma → formasyonla dönüş; lider seçim algoritmasıyla belirlenir, düşerse yeniden seçilir; formasyonda da ORCA açık.
 
@@ -1265,6 +1265,112 @@ Plandaki onaylı kararlarla yazıldı:
   - Tek taşıyıcıya geçiş A9'da.
 - **Lider seçiminin CBBA'ya etkisi yok.** CBBA lidersiz; lider yalnızca formasyon ve toplanma/dönüş için. Liderin düşmesi görev atamasını değiştirmez. Düşen İHA'nın görevlerinin yeniden paylaştırılması A5'in konusu.
 - **Kötü niyetli ya da yanlış öncelik bildiren İHA (Bizans hatası) kapsam dışı.**
+
+### A8.2 — Formasyon kodu (14 Aralık 2026; kod var, Gazebo'da henüz uçulmadı)
+
+**Senaryo** (plan fazları F0–F2; toplanma ve dönüş şimdilik yok):
+1. Kalkış ve irtifa katmanları.
+2. Lider seçimi: A8.1'deki `leader.py` (Bully).
+3. **Kurulum:** Lider bekler, takipçiler formasyondaki yerlerine geçer. Her takipçinin hatası 1 m'nin altına inince kurulum bitmiş sayılır.
+4. **Gidiş:** Lider engelden kaçan geçiş yoluyla alanın giriş noktasına uçar; takipçiler formasyonda izler.
+5. **Dağılma:** Lider girişe varınca formasyon bırakılır; her İHA CBBA görevlerine bulunduğu yerden başlar.
+
+**Kararlar** (plandaki onaylı değerler `params.py`'de, "bizim seçimimiz"):
+- Ofset 15 m.
+- k_p = 0,5.
+- Reynolds katsayıları w_s / w_a / w_c = 1,0 / 0,5 / 0,3.
+- Komşuluk yarıçapı 30 m.
+- ORCA son katman olarak açık.
+- Giriş noktası = her İHA'nın ilk görevinin giriş noktalarının ortalaması.
+
+**Kod:**
+- `swarm_sim/formation.py`: hesap fonksiyonları + uçuşsuz benzetim (`python -m swarm_sim.formation`).
+- `swarm_sim/formation_flight.py`: PX4 tarafı.
+- `swarm_sim/fly_multi.py --formation`.
+- `swarm_core`'a yalnızca parametreler eklendi; CBBA koduna dokunulmadı.
+
+**Plandan sapmalar ve eklemeler** (benzetimde görülen sorunlar yüzünden; hepsi bizim seçimimiz):
+1. **Formasyon yönü (ψ) liderin hızından değil, liderin izlediği rota ayağından alınıyor.**
+   - Kurulumda ORCA lideri itince hızdan alınan yön dönüyordu ve formasyon yanlış yöne kuruluyordu (gidişte 30 m hata).
+   - Lider bu yönü bildiriyor; A9'da kalp atışı mesajıyla taşınabilir.
+2. **Reynolds kuralları formasyona göre ayarlandı.**
+   - Ayrılma yalnızca 15 m'den yakınken çalışıyor.
+   - Bir arada kalma, komşuların ortalamasına değil formasyondaki yerlere göre çekiyor.
+   - Böylece formasyon tam kurulduğunda bu katman sıfır ve şekli bozmuyor (testle gösterildi). Asıl Reynolds kuralı 15 m'lik ofseti sürekli daraltırdı.
+3. **Takipçilere engel kısıtı her zaman açık.** A6.4'te kısıt yalnızca ORCA devredeyken ekleniyordu. Takipçinin formasyondaki yeri bir engelin içine düşebiliyor ve takipçinin planlanmış bir yolu yok.
+4. **Takipçinin yerine düz yol engele çarpıyorsa engelin etrafından dolaşıyor.** A6.5'teki yöntemle, dolaşma yolu saniyede bir yeniden hesaplanıyor.
+5. **Takipçilere yer en yakınlığa göre veriliyor** (şekil ve aynası denenir). Lider düşünce takipçi yeni liderin önünden karşıya geçmek zorunda kalmıyor; önceki kuralla varışa kadar yetişemiyordu.
+6. **Lider alanın dışındaysa** (kalkışta ORCA itmesi) yol önce alanın içindeki en yakın noktaya bağlanıyor. Yol planlayıcı alan dışından yol bulamıyor.
+
+**Uçuşsuz benzetim sonuçları** (nokta İHA, adım 0,1 s, irtifa katmanları 5 m; açık alanda giriş (60, 80); AC10'da 8 görevlik CBBA örneğinin girişi (30,8, 67,5)):
+
+| Durum | Kurulum biter (s) | Varış (s) | Gidişte en büyük hata (m) | Varışta hata (m) | En yakın 3B mesafe: bütün / gidiş (m) | Engel içine giriş (m) | ORCA gidişte (adım) |
+|---|---|---|---|---|---|---|---|
+| Açık alan, 2 İHA | 12,4 | 50,4 | 0,98 | 0,23 | 5,84 / 15,76 | 0 | 1 / 760 |
+| Açık alan, 3 İHA | 18,4 | 56,1 | 0,97 | 0,30 | 5,84 / 15,55 | 0 | 12 / 1131 |
+| Açık alan, 4 İHA | 29,0 | 66,6 | 0,99 | 0,39 | 5,83 / 15,62 | 0 | 6 / 1504 |
+| Açık alan, 3 İHA, lider gidişin 10. s'sinde düşer | 18,4 | 65,9 | 0,97 (düşmeden önce) | 1,46 | 5,84 / 15,55 | 0 | 59 / 1425 |
+| AC10 engelli, 2 İHA | 15,2 | 56,3 | 24,55 | 24,41 | 5,84 / 15,47 | 0 | 58 / 822 |
+| AC10 engelli, 3 İHA | 17,6 | 59,6 | 13,27 | 13,29 | 5,84 / 15,66 | 0 | 97 / 1260 |
+
+**Sonuçların yorumu:**
+- **Lider düşünce:** Yeni lider (İHA-2) 5,9 s sonra seçildi (5 s kalp atışı zaman aşımı + seçim).
+- **5,84 m:** Kalkıştaki aralık (yatay 3 m, irtifa farkı 5 m). Bütün uçuşta bundan yakına gelinmedi.
+- **AC10'daki büyük hata:** Lider engellerin arasından geçerken takipçinin yeri engelin öbür yanına düşüyor ve takipçi engelin etrafından dolaşıyor.
+  - Açık bölümlerde hata 1,5 m'nin altında; büyük hata engellerin yanında ve varışa doğru oluşuyor.
+  - Güvenlik korunuyor: engel içine giriş yok, İHA'lar arası en az 15 m.
+
+**ORCA etkileşimi:**
+- **Normal formasyonda ORCA nadiren devrede.** Ofset 15 m, ORCA'nın yatay mesafesinden (5 m irtifa farkında ~9,8 m) büyük. Gidişte adımların %1'inden azında devreye giriyor.
+- **ORCA'nın asıl devreye girdiği yer kurulum.** İHA'lar 3 m arayla kalkıyor ve yerlerine geçerken birbirine yaklaşıyor.
+- **Formasyon güvensiz bir yer isterse ORCA baskın çıkıyor.** Ofset bilerek 6 m yapılınca:
+  - ORCA takipçide sürekli devrede ve mesafe 5,84 m'nin altına inmiyor.
+  - Formasyon kurulamıyor; uçuşta 90 s sonra adım hata verir.
+  - Testle gösteriliyor.
+
+**Testler** (`tests/test_formation.py`, 14 test):
+- Şekil geometrisi.
+- Mükemmel formasyonda katman 2'nin sıfır olması.
+- Reynolds kuralları tek komşuyla.
+- Lider değişince takipçinin aynı tarafta kalması.
+- Açık alanda 2/3/4 İHA.
+- ORCA etkileşimi (iki test).
+- Lider düşmesi.
+- AC10'da engel ve mesafe güvenliği (2/3 İHA).
+- Alan dışından yol.
+- `formation_flight`'ın sahte PX4 ile uçtan uca çalışması: lider seçimi, kurulum, gidiş, lider girişte, takipçi 15 m yanında.
+
+**Gazebo komutu** (2 İHA; Terminal 0–4 CLAUDE.md §15'teki CBBA uçuşuyla aynı):
+```bash
+cd ~/suruiha && source .venv/bin/activate
+python -m swarm_sim.fly_multi ~/suruiha/scenarios/AC10_0000.json --cbba corrected --tasks 1 2 3 4 25 44 43 41 --formation
+```
+
+**Uçuşta beklenen:**
+1. "5a. Lider secimi": İHA-1 lider.
+2. "5b-5c": İHA-2 liderin yanına geçer, "Formasyon kuruldu" yazar, ardından alana gidiş başlar.
+3. Giriş noktası (30,8, 67,5). Benzetime göre engellerin yanında İHA-2 dolaşır ("(dolasma)" satırları) ve varışta lidere yetişemeyebilir.
+4. "5. Gorevler": her İHA görevlerine bulunduğu yerden başlar.
+
+#### Etkileşimler ve sınırlar (neyi kapsamıyor)
+- **Engelli alanda katı formasyon bozuluyor.**
+  - 15 m'lik formasyon AC10'daki engellerin arasından geçemiyor; takipçi dolaşıyor ve formasyon hatası 13–25 m'ye çıkıyor.
+  - Formasyonun genişliğini daraltmak ya da yolu engelden uzak seçmek gibi bir uyarlama yok.
+  - Formasyonun anlamlı olduğu yer açık alan (kalkıştan alana gidiş).
+- **Kurulum ORCA ile çatışabilir.** Ofset ORCA mesafesinden küçük olsaydı kurulum hiç bitmezdi. 15 m'de sorun yok, ama irtifa katmanları değişirse (ör. irtifa farkı 0) ORCA mesafesi 11 m'ye çıkar ve pay azalır.
+- **Ön kontrol formasyonu bilmiyor.**
+  - CBBA ataması kalkış noktalarına göre yapıldı; görevler giriş noktası çevresinden başlıyor. Bu fark atamaya yansımıyor.
+  - Uçuş öncesi mesafe kontrolü (`check_phases`) ve rota çizimi de formasyonu ve görevlere yeni başlangıç noktasından geçişi bilmiyor.
+- **Takipçinin ileri yöndeki hata payı yok.** Takipçi en fazla v_max hızla gidebiliyor; lider de v_max ile uçarken takipçi geride kalırsa yetişemiyor.
+  - Benzetimde açık alanda sorun olmadı (hata < 1 m).
+  - Dönüşlerde dıştaki takipçi daha hızlı gitmesi gerektiği için geride kalabilir. Lider her rota köşesinde durduğu için etkisi küçük.
+- **Lider düşmesi yalnızca benzetimde denendi.** `fly_multi`'de bir İHA'nın hatası bütün uçuşu durduruyor (mevcut güvenlik davranışı). Takipçi tarafında "lider yok → yerinde bekle" kuralı var, ama uçuşta denenmedi.
+- **Yalnızca 2 İHA uçuşu var.** `fly_multi` iki İHA için yazılmış; 3+ İHA (V şekli) yalnızca benzetimde.
+- **Toplanma (F3) ve formasyonla dönüş (F4) yok.**
+- **`fake_mission` (uçuşsuz Gazebo çizimi) formasyonu göstermiyor.**
+- **Haberleşme tek betik içinde.** Konum ve hız Board'dan, lider seçimi `comms.Bus`'tan geliyor. A9'da MAVLink'e taşınacak.
+- **Formasyon süresi görev tamamlama süresine dahil değil** (plan: F1 ayrı raporlanır). Grøntved karşılaştırması yalnızca F2 üzerinden.
+- **Formasyon CBBA'yı etkilemiyor.** Formasyon yalnızca gidişte; görev puanı ve atama değişmiyor. Projenin ana konusu dağıtık görev paylaşımı olarak kalıyor.
 
 ### Test planı (kod yazılınca)
 

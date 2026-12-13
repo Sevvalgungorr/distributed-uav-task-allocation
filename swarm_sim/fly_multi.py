@@ -52,7 +52,8 @@ from mavsdk.asyncio.plugins.offboard import OffboardAsync, OffboardError, Positi
 from swarm_core.dataset import load_boundary, load_obstacles, load_tasks
 from swarm_core.environment import Environment
 from swarm_core.params import CAPACITY_D1_S, SIM_ALT_STEP_M, SIM_START_SPACING_M
-from swarm_sim import avoidance, cbba_assign
+from swarm_sim import avoidance, cbba_assign, formation_flight
+from swarm_sim.formation import entry_point
 from swarm_sim.flight_log import FlightLog, Px4Clock
 from swarm_sim.fly_task import SETPOINT_RATE_HZ, LocalFrame, fly_mission
 from swarm_sim.mission_events import MissionEventSender
@@ -173,6 +174,8 @@ def parse_args(argv=None):
     p.add_argument("--alt-step", type=float, default=SIM_ALT_STEP_M,
                    help="IHA-2'nin IHA-1'e gore ek irtifasi, m (varsayilan params.SIM_ALT_STEP_M; "
                         "simulasyon guvenlik ayari)")
+    p.add_argument("--formation", action="store_true",
+                   help="A8.2: kalkistan sonra lider secimi + alana formasyonla gidis, sonra CBBA gorevleri")
     p.add_argument("--no-avoid", action="store_true",
                    help="ORCA carpisma onlemeyi kapat (yalnizca karsilastirma icin; varsayilan ACIK)")
     a = p.parse_args(argv)
@@ -199,7 +202,7 @@ def cbba_task_lists(scenario_path, task_ids, mode, capacity_s):
 
 
 async def main(scenario_path, task_lists, source="manual", reversed_lists=None, avoid=True,
-               alt_step_m=SIM_ALT_STEP_M, mode=None, log_root=None):
+               alt_step_m=SIM_ALT_STEP_M, mode=None, log_root=None, formation=False):
     """mode: CBBA modu (yalnızca source="cbba"); corrected ise uçuşta engel güvenlik payı (A6.3)."""
     all_tasks = {t.task_id: t for t in load_tasks(scenario_path)}
     for i, ids in enumerate(task_lists, start=1):
@@ -237,7 +240,8 @@ async def main(scenario_path, task_lists, source="manual", reversed_lists=None, 
                    "reversed": {str(k): v for k, v in rev_flags.items()},
                    "start": {"1": list(starts[0]), "2": list(starts[1])},
                    "alt_offset_m": {"1": offsets[0], "2": offsets[1]},
-                   "obstacle_inflate_m": inflate_m, "avoid": avoid, "start_spacing_m": SPAWN_SPACING_M})
+                   "obstacle_inflate_m": inflate_m, "avoid": avoid, "start_spacing_m": SPAWN_SPACING_M,
+                   "formation": formation})
     print(f"Ucus kaydi: {log.dir}  (ORCA olaylari: {log.csv_path.name})")
     geo = GeoFrame(*read_world_origin(WORLDS_DIR / f"{world_name_for(scenario_path)}.sdf"))
     uavs = [UavLink("IHA1", 0), UavLink("IHA2", 1)]
@@ -291,12 +295,28 @@ async def main(scenario_path, task_lists, source="manual", reversed_lists=None, 
             trackers = [asyncio.create_task(avoidance.track(u.expected_system_id, u.telemetry,
                                                             plans[u.name]["frame"], board, TRACK_PERIOD_S,
                                                             stop_tracking)) for u in uavs]
-            for u in uavs:
-                log.event(u.expected_system_id, "mission_start", plans[u.name]["clock"])
+            sh = election = None
+            if formation:                                  # A8.2: lider seçimi + formasyonla gidiş
+                entry = entry_point([plans[u.name]["tasks"][0].waypoints[0] for u in uavs])
+                sh = formation_flight.Shared(uavs, board, entry, env, obstacles)
+                election = asyncio.create_task(formation_flight.election_loop(sh))
             try:
+                if formation:
+                    print("\n########## 5a. Lider secimi (Bully) ##########")
+                    await formation_flight.wait_for_leader(sh)
+                    await run_phase("5b-5c. Formasyon kurulumu ve alana gidis", uavs,
+                                    lambda u: formation_flight.formation_leg(u, plans[u.name], sh))
+                    for u in uavs:
+                        print(f"  {u.prefix}gorevlere buradan baslar: ({plans[u.name]['start'][0]:.1f}, "
+                              f"{plans[u.name]['start'][1]:.1f})")
+                for u in uavs:
+                    log.event(u.expected_system_id, "mission_start", plans[u.name]["clock"])
                 await run_phase("5. Gorevler (iki IHA ayni anda)", uavs,
                                 lambda u: mission(u, plans[u.name], env, events))
             finally:
+                if sh is not None:
+                    sh.stop.set()
+                    await asyncio.gather(election, return_exceptions=True)
                 stop_tracking.set()
                 await asyncio.gather(*trackers, return_exceptions=True)
             await run_phase("6. Inis ve disarm", uavs, land)
@@ -319,7 +339,8 @@ if __name__ == "__main__":
     args = parse_args()
     if args.cbba:
         lists, revs = cbba_task_lists(args.scenario, args.tasks, args.cbba, args.capacity)
-        asyncio.run(main(args.scenario, lists, "cbba", revs, not args.no_avoid, args.alt_step, mode=args.cbba))
+        asyncio.run(main(args.scenario, lists, "cbba", revs, not args.no_avoid, args.alt_step, mode=args.cbba,
+                         formation=args.formation))
     else:
         asyncio.run(main(args.scenario, [args.uav1, args.uav2], avoid=not args.no_avoid,
-                         alt_step_m=args.alt_step))
+                         alt_step_m=args.alt_step, formation=args.formation))
