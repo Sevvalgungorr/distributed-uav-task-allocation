@@ -1,0 +1,747 @@
+{
+ "coverage_tasks_commit": "1208372ee9f170ffa3e10cc2e08982e6eff30b0f",
+ "license": "MIT (Copyright (c) 2023 Kasper Grøntved)",
+ "n_all_maps": 300,
+ "select_seed": 20261215,
+ "maps": [
+  "AC11_0003.json",
+  "AC11_0012.json",
+  "AC11_0013.json",
+  "AC12_0007.json",
+  "AC12_0015.json",
+  "AC13_0001.json",
+  "AC13_0008.json",
+  "AC13_0016.json",
+  "AC15_0018.json",
+  "AC1_0007.json",
+  "AC1_0012.json",
+  "AC1_0017.json",
+  "AC2_0004.json",
+  "AC2_0005.json",
+  "AC3_0008.json",
+  "AC4_0002.json",
+  "AC5_0010.json",
+  "AC6_0009.json",
+  "AC7_0006.json",
+  "AC7_0008.json",
+  "AC8_0002.json",
+  "AC8_0008.json",
+  "AC8_0009.json",
+  "AC8_0010.json",
+  "AC8_0012.json",
+  "AC8_0014.json",
+  "AC9_0001.json",
+  "AC9_0002.json",
+  "AC9_0009.json",
+  "AC9_0018.json"
+ ],
+ "t23_seed": 1352323,
+ "configs": {
+  "2": 1500.0,
+  "4": 750.0
+ },
+ "depots": {
+  "2": {
+   "AC11_0003.json": [
+    44.89060335169678,
+    39.15764057125993
+   ],
+   "AC11_0012.json": [
+    62.52463201784193,
+    52.89127780527676
+   ],
+   "AC11_0013.json": [
+    65.94622626978672,
+    27.16415718336179
+   ],
+   "AC12_0007.json": [
+    28.041786019666144,
+    30.963905597109864
+   ],
+   "AC12_0015.json": [
+    81.56397547276657,
+    45.546260840695545
+   ],
+   "AC13_0001.json": [
+    81.96137773744377,
+    0.9864620882519866
+   ],
+   "AC13_0008.json": [
+    12.469907807201444,
+    45.02103840602941
+   ],
+   "AC13_0016.json": [
+    54.05295504092721,
+    57.34840009023637
+   ],
+   "AC15_0018.json": [
+    94.59077644123981,
+    71.54049858228494
+   ],
+   "AC1_0007.json": [
+    44.19822274152195,
+    13.5415547865694
+   ],
+   "AC1_0012.json": [
+    61.01506102407882,
+    18.687193095916825
+   ],
+   "AC1_0017.json": [
+    22.903305302518184,
+    99.3849170235989
+   ],
+   "AC2_0004.json": [
+    50.61671341755368,
+    7.800071237370597
+   ],
+   "AC2_0005.json": [
+    90.11632428741908,
+    28.70591295992044
+   ],
+   "AC3_0008.json": [
+    42.85576108668689,
+    32.52357960950636
+   ],
+   "AC4_0002.json": [
+    51.02966286569007,
+    55.37961907817852
+   ],
+   "AC5_0010.json": [
+    84.70318062461101,
+    52.64034357607103
+   ],
+   "AC6_0009.json": [
+    44.53211634419643,
+    10.027533196329903
+   ],
+   "AC7_0006.json": [
+    30.512772972257146,
+    69.51498542355695
+   ],
+   "AC7_0008.json": [
+    29.342621922350062,
+    81.9502109751675
+   ],
+   "AC8_0002.json": [
+    13.589153125944854,
+    36.211540692183526
+   ],
+   "AC8_0008.json": [
+    0.3249921591897157,
+    41.342067406570024
+   ],
+   "AC8_0009.json": [
+    5.167160495159739,
+    78.6197405288914
+   ],
+   "AC8_0010.json": [
+    37.67767205033937,
+    76.6923323676801
+   ],
+   "AC8_0012.json": [
+    11.015766302256104,
+    8.424630244867574
+   ],
+   "AC8_0014.json": [
+    14.450885637159649,
+    81.02031219259032
+   ],
+   "AC9_0001.json": [
+    51.65785408405584,
+    41.770587494952814
+   ],
+   "AC9_0002.json": [
+    34.12903414078371,
+    17.31111074447689
+   ],
+   "AC9_0009.json": [
+    97.39921636702364,
+    28.745408153165222
+   ],
+   "AC9_0018.json": [
+    96.57031585077056,
+    78.80459599057943
+   ]
+  },
+  "4": {
+   "AC11_0003.json": [
+    4.878400091707687,
+    66.99527429656735
+   ],
+   "AC11_0012.json": [
+    70.52813470801385,
+    55.58739670174095
+   ],
+   "AC11_0013.json": [
+    90.22395202647535,
+    84.01899839616442
+   ],
+   "AC12_0007.json": [
+    27.498601019054714,
+    92.12588995177643
+   ],
+   "AC12_0015.json": [
+    77.51577344199586,
+    67.45784832947793
+   ],
+   "AC13_0001.json": [
+    12.29980642372102,
+    60.80273271084989
+   ],
+   "AC13_0008.json": [
+    17.783711092680555,
+    85.56806325321061
+   ],
+   "AC13_0016.json": [
+    56.3231862886034,
+    93.62711475864609
+   ],
+   "AC15_0018.json": [
+    97.82843608814031,
+    41.29350670216756
+   ],
+   "AC1_0007.json": [
+    70.36450520537569,
+    68.14538373746274
+   ],
+   "AC1_0012.json": [
+    93.48107987958943,
+    35.8480764026224
+   ],
+   "AC1_0017.json": [
+    78.84693369942774,
+    53.38631194227685
+   ],
+   "AC2_0004.json": [
+    98.64001772002321,
+    53.262724739755946
+   ],
+   "AC2_0005.json": [
+    87.95400678699482,
+    87.78010351765577
+   ],
+   "AC3_0008.json": [
+    2.2023829557404366,
+    19.483545145593702
+   ],
+   "AC4_0002.json": [
+    30.801973607701683,
+    79.40673128794958
+   ],
+   "AC5_0010.json": [
+    84.70318062461101,
+    52.64034357607103
+   ],
+   "AC6_0009.json": [
+    33.04003439089646,
+    8.044236470905972
+   ],
+   "AC7_0006.json": [
+    1.9116464349511793,
+    6.78277289093421
+   ],
+   "AC7_0008.json": [
+    17.56931612042459,
+    35.33636235223424
+   ],
+   "AC8_0002.json": [
+    38.676636835470845,
+    42.30278022538294
+   ],
+   "AC8_0008.json": [
+    44.94925356991966,
+    1.3931373100432185
+   ],
+   "AC8_0009.json": [
+    18.103654455064145,
+    32.050027316218234
+   ],
+   "AC8_0010.json": [
+    30.221187542242735,
+    97.41248565253238
+   ],
+   "AC8_0012.json": [
+    90.64666901518771,
+    28.509254936826363
+   ],
+   "AC8_0014.json": [
+    34.12903414078371,
+    17.31111074447689
+   ],
+   "AC9_0001.json": [
+    59.09806830692643,
+    56.74638222602569
+   ],
+   "AC9_0002.json": [
+    95.45776453769939,
+    28.87010934029513
+   ],
+   "AC9_0009.json": [
+    14.897239140702077,
+    14.748978176425585
+   ],
+   "AC9_0018.json": [
+    65.7945159284347,
+    45.95355420422428
+   ]
+  }
+ },
+ "n_tasks": {
+  "AC11_0003.json": 102,
+  "AC11_0012.json": 105,
+  "AC11_0013.json": 116,
+  "AC12_0007.json": 113,
+  "AC12_0015.json": 118,
+  "AC13_0001.json": 126,
+  "AC13_0008.json": 115,
+  "AC13_0016.json": 161,
+  "AC15_0018.json": 146,
+  "AC1_0007.json": 48,
+  "AC1_0012.json": 44,
+  "AC1_0017.json": 43,
+  "AC2_0004.json": 50,
+  "AC2_0005.json": 43,
+  "AC3_0008.json": 53,
+  "AC4_0002.json": 57,
+  "AC5_0010.json": 71,
+  "AC6_0009.json": 60,
+  "AC7_0006.json": 78,
+  "AC7_0008.json": 81,
+  "AC8_0002.json": 95,
+  "AC8_0008.json": 89,
+  "AC8_0009.json": 90,
+  "AC8_0010.json": 101,
+  "AC8_0012.json": 79,
+  "AC8_0014.json": 73,
+  "AC9_0001.json": 92,
+  "AC9_0002.json": 88,
+  "AC9_0009.json": 100,
+  "AC9_0018.json": 103
+ },
+ "authors": {
+  "2": {
+   "AC11_0003.json": {
+    "maxRouteCost": 1262.8547309233768,
+    "totalRouteCosts": 1869.1876159686026,
+    "iterations": 56.0,
+    "computeTime": 296.20828350199736,
+    "num_tasks": 102.0
+   },
+   "AC11_0012.json": {
+    "maxRouteCost": 1028.7022334102521,
+    "totalRouteCosts": 1928.4092909052306,
+    "iterations": 52.0,
+    "computeTime": 411.6058391830011,
+    "num_tasks": 105.0
+   },
+   "AC11_0013.json": {
+    "maxRouteCost": 1352.6318663328175,
+    "totalRouteCosts": 2027.1705514380958,
+    "iterations": 52.0,
+    "computeTime": 460.02448186199763,
+    "num_tasks": 116.0
+   },
+   "AC12_0007.json": {
+    "maxRouteCost": 1172.5444147455407,
+    "totalRouteCosts": 2044.18375146419,
+    "iterations": 62.0,
+    "computeTime": 516.3723193120022,
+    "num_tasks": 113.0
+   },
+   "AC12_0015.json": {
+    "maxRouteCost": 1345.1103005853056,
+    "totalRouteCosts": 2115.6670410144384,
+    "iterations": 56.0,
+    "computeTime": 560.6135051969977,
+    "num_tasks": 118.0
+   },
+   "AC13_0001.json": {
+    "maxRouteCost": 1353.5353420095378,
+    "totalRouteCosts": 2165.7653480895196,
+    "iterations": 60.0,
+    "computeTime": 696.434445085004,
+    "num_tasks": 126.0
+   },
+   "AC13_0008.json": {
+    "maxRouteCost": 1210.5102463247028,
+    "totalRouteCosts": 1944.1629941678798,
+    "iterations": 64.0,
+    "computeTime": 413.61818656599644,
+    "num_tasks": 115.0
+   },
+   "AC13_0016.json": {
+    "maxRouteCost": 1318.135486854125,
+    "totalRouteCosts": 2319.300761724997,
+    "iterations": 35.0,
+    "computeTime": 513.1658975879982,
+    "num_tasks": 161.0
+   },
+   "AC15_0018.json": {
+    "maxRouteCost": 1284.7777057620042,
+    "totalRouteCosts": 2163.9208084070956,
+    "iterations": 98.0,
+    "computeTime": 2289.0969373910048,
+    "num_tasks": 146.0
+   },
+   "AC1_0007.json": {
+    "maxRouteCost": 870.2861356421276,
+    "totalRouteCosts": 1564.4033729751563,
+    "iterations": 32.0,
+    "computeTime": 17.095591864999733,
+    "num_tasks": 48.0
+   },
+   "AC1_0012.json": {
+    "maxRouteCost": 811.3899962109213,
+    "totalRouteCosts": 1613.4220852004837,
+    "iterations": 42.0,
+    "computeTime": 15.290260750014568,
+    "num_tasks": 44.0
+   },
+   "AC1_0017.json": {
+    "maxRouteCost": 836.2889923868435,
+    "totalRouteCosts": 1586.8978784653866,
+    "iterations": 87.0,
+    "computeTime": 21.706586771993898,
+    "num_tasks": 43.0
+   },
+   "AC2_0004.json": {
+    "maxRouteCost": 822.8879235708288,
+    "totalRouteCosts": 1614.9319966096355,
+    "iterations": 47.0,
+    "computeTime": 28.881325515001663,
+    "num_tasks": 50.0
+   },
+   "AC2_0005.json": {
+    "maxRouteCost": 864.115560978927,
+    "totalRouteCosts": 1578.5279489583172,
+    "iterations": 37.0,
+    "computeTime": 12.134428500001377,
+    "num_tasks": 43.0
+   },
+   "AC3_0008.json": {
+    "maxRouteCost": 822.654050766257,
+    "totalRouteCosts": 1609.863004158808,
+    "iterations": 34.0,
+    "computeTime": 175.49520938999194,
+    "num_tasks": 53.0
+   },
+   "AC4_0002.json": {
+    "maxRouteCost": 902.3855924516345,
+    "totalRouteCosts": 1627.476741235517,
+    "iterations": 34.0,
+    "computeTime": 31.126371158999973,
+    "num_tasks": 57.0
+   },
+   "AC5_0010.json": {
+    "maxRouteCost": 1196.5439327362099,
+    "totalRouteCosts": 1674.1936596325413,
+    "iterations": 63.0,
+    "computeTime": 121.88340692700149,
+    "num_tasks": 71.0
+   },
+   "AC6_0009.json": {
+    "maxRouteCost": 955.9850730209258,
+    "totalRouteCosts": 1626.6009678452983,
+    "iterations": 75.0,
+    "computeTime": 86.46685984299984,
+    "num_tasks": 60.0
+   },
+   "AC7_0006.json": {
+    "maxRouteCost": 1082.5699016303965,
+    "totalRouteCosts": 1787.9397220989147,
+    "iterations": 54.0,
+    "computeTime": 127.40376835499774,
+    "num_tasks": 78.0
+   },
+   "AC7_0008.json": {
+    "maxRouteCost": 920.470699171933,
+    "totalRouteCosts": 1801.8232279968136,
+    "iterations": 64.0,
+    "computeTime": 239.12590214999364,
+    "num_tasks": 81.0
+   },
+   "AC8_0002.json": {
+    "maxRouteCost": 1072.223743001751,
+    "totalRouteCosts": 1860.1466890787374,
+    "iterations": 44.0,
+    "computeTime": 212.20638280600542,
+    "num_tasks": 95.0
+   },
+   "AC8_0008.json": {
+    "maxRouteCost": 988.7536774802825,
+    "totalRouteCosts": 1859.0582973167125,
+    "iterations": 62.0,
+    "computeTime": 255.26910135499202,
+    "num_tasks": 89.0
+   },
+   "AC8_0009.json": {
+    "maxRouteCost": 1109.1393318713758,
+    "totalRouteCosts": 1801.6637754273058,
+    "iterations": 55.0,
+    "computeTime": 247.60770961399248,
+    "num_tasks": 90.0
+   },
+   "AC8_0010.json": {
+    "maxRouteCost": 1083.1936236865854,
+    "totalRouteCosts": 1987.7973595441806,
+    "iterations": 64.0,
+    "computeTime": 447.79969862499274,
+    "num_tasks": 101.0
+   },
+   "AC8_0012.json": {
+    "maxRouteCost": 898.1635038877322,
+    "totalRouteCosts": 1771.750250173954,
+    "iterations": 49.0,
+    "computeTime": 178.03862827600096,
+    "num_tasks": 79.0
+   },
+   "AC8_0014.json": {
+    "maxRouteCost": 911.710734441964,
+    "totalRouteCosts": 1786.4088877150925,
+    "iterations": 78.0,
+    "computeTime": 187.13166649299092,
+    "num_tasks": 73.0
+   },
+   "AC9_0001.json": {
+    "maxRouteCost": 912.5535235231187,
+    "totalRouteCosts": 1814.1654670218657,
+    "iterations": 44.0,
+    "computeTime": 241.67388943198603,
+    "num_tasks": 92.0
+   },
+   "AC9_0002.json": {
+    "maxRouteCost": 1075.2148780920486,
+    "totalRouteCosts": 1848.0693288957941,
+    "iterations": 45.0,
+    "computeTime": 151.82666465998045,
+    "num_tasks": 88.0
+   },
+   "AC9_0009.json": {
+    "maxRouteCost": 1275.084618216342,
+    "totalRouteCosts": 1886.6467306208888,
+    "iterations": 64.0,
+    "computeTime": 325.91861794600845,
+    "num_tasks": 100.0
+   },
+   "AC9_0018.json": {
+    "maxRouteCost": 1327.8830836867764,
+    "totalRouteCosts": 1942.3093783609256,
+    "iterations": 92.0,
+    "computeTime": 716.3020618700102,
+    "num_tasks": 103.0
+   }
+  },
+  "4": {
+   "AC11_0003.json": {
+    "maxRouteCost": 576.9297044982833,
+    "totalRouteCosts": 1980.6850981813454,
+    "iterations": 44.0,
+    "computeTime": 301.8231722210003,
+    "num_tasks": 102.0
+   },
+   "AC11_0012.json": {
+    "maxRouteCost": 715.7125047468379,
+    "totalRouteCosts": 1989.6155794017425,
+    "iterations": 47.0,
+    "computeTime": 324.1094842169987,
+    "num_tasks": 105.0
+   },
+   "AC11_0013.json": {
+    "maxRouteCost": 722.4642357007195,
+    "totalRouteCosts": 2091.6062813180447,
+    "iterations": 78.0,
+    "computeTime": 597.720777311999,
+    "num_tasks": 116.0
+   },
+   "AC12_0007.json": {
+    "maxRouteCost": 702.9532311000653,
+    "totalRouteCosts": 2090.4057963029777,
+    "iterations": 70.0,
+    "computeTime": 539.2619707320009,
+    "num_tasks": 113.0
+   },
+   "AC12_0015.json": {
+    "maxRouteCost": 604.402226975075,
+    "totalRouteCosts": 2165.602913120387,
+    "iterations": 51.0,
+    "computeTime": 461.2191426160025,
+    "num_tasks": 118.0
+   },
+   "AC13_0001.json": {
+    "maxRouteCost": 621.2908826315132,
+    "totalRouteCosts": 2201.6828816336197,
+    "iterations": 116.0,
+    "computeTime": 740.5385692729906,
+    "num_tasks": 126.0
+   },
+   "AC13_0008.json": {
+    "maxRouteCost": 670.6025860669853,
+    "totalRouteCosts": 2068.6582558492514,
+    "iterations": 70.0,
+    "computeTime": 563.296235394002,
+    "num_tasks": 115.0
+   },
+   "AC13_0016.json": {
+    "maxRouteCost": 764.540840968005,
+    "totalRouteCosts": 2365.452732827072,
+    "iterations": 71.0,
+    "computeTime": 1445.4852462690033,
+    "num_tasks": 161.0
+   },
+   "AC15_0018.json": {
+    "maxRouteCost": 630.6755852684881,
+    "totalRouteCosts": 2257.1437306340454,
+    "iterations": 67.0,
+    "computeTime": 1075.1132795520098,
+    "num_tasks": 146.0
+   },
+   "AC1_0007.json": {
+    "maxRouteCost": 553.8374175385283,
+    "totalRouteCosts": 1664.0685398815176,
+    "iterations": 31.0,
+    "computeTime": 14.253781550003623,
+    "num_tasks": 48.0
+   },
+   "AC1_0012.json": {
+    "maxRouteCost": 532.5232918140716,
+    "totalRouteCosts": 1633.988306207321,
+    "iterations": 37.0,
+    "computeTime": 17.313603406990296,
+    "num_tasks": 44.0
+   },
+   "AC1_0017.json": {
+    "maxRouteCost": 584.9205399310472,
+    "totalRouteCosts": 1586.3136477683852,
+    "iterations": 27.0,
+    "computeTime": 9.77940412001044,
+    "num_tasks": 43.0
+   },
+   "AC2_0004.json": {
+    "maxRouteCost": 589.652915479588,
+    "totalRouteCosts": 1695.2632213115244,
+    "iterations": 42.0,
+    "computeTime": 24.898513716998423,
+    "num_tasks": 50.0
+   },
+   "AC2_0005.json": {
+    "maxRouteCost": 523.2008940045978,
+    "totalRouteCosts": 1673.638330570056,
+    "iterations": 53.0,
+    "computeTime": 19.235701375000644,
+    "num_tasks": 43.0
+   },
+   "AC3_0008.json": {
+    "maxRouteCost": 548.240837834477,
+    "totalRouteCosts": 1689.718935769732,
+    "iterations": 40.0,
+    "computeTime": 35.947856030004914,
+    "num_tasks": 53.0
+   },
+   "AC4_0002.json": {
+    "maxRouteCost": 616.731163941941,
+    "totalRouteCosts": 1715.441353566859,
+    "iterations": 48.0,
+    "computeTime": 46.24908560199401,
+    "num_tasks": 57.0
+   },
+   "AC5_0010.json": {
+    "maxRouteCost": 535.7819376113933,
+    "totalRouteCosts": 1794.8281173459795,
+    "iterations": 42.0,
+    "computeTime": 89.47795133600084,
+    "num_tasks": 71.0
+   },
+   "AC6_0009.json": {
+    "maxRouteCost": 554.2246103477804,
+    "totalRouteCosts": 1719.2418309839748,
+    "iterations": 32.0,
+    "computeTime": 43.78805799099791,
+    "num_tasks": 60.0
+   },
+   "AC7_0006.json": {
+    "maxRouteCost": 608.8898925702454,
+    "totalRouteCosts": 1878.4780040440571,
+    "iterations": 51.0,
+    "computeTime": 155.41561806800019,
+    "num_tasks": 78.0
+   },
+   "AC7_0008.json": {
+    "maxRouteCost": 796.158699656954,
+    "totalRouteCosts": 1916.2961350398148,
+    "iterations": 48.0,
+    "computeTime": 132.91861795099976,
+    "num_tasks": 81.0
+   },
+   "AC8_0002.json": {
+    "maxRouteCost": 587.0838663089753,
+    "totalRouteCosts": 1882.7653023150135,
+    "iterations": 53.0,
+    "computeTime": 229.53299264999805,
+    "num_tasks": 95.0
+   },
+   "AC8_0008.json": {
+    "maxRouteCost": 731.1760599646718,
+    "totalRouteCosts": 1981.5250299158226,
+    "iterations": 54.0,
+    "computeTime": 185.04837883599976,
+    "num_tasks": 89.0
+   },
+   "AC8_0009.json": {
+    "maxRouteCost": 620.3142732982309,
+    "totalRouteCosts": 1902.4309373060087,
+    "iterations": 52.0,
+    "computeTime": 227.82592426700285,
+    "num_tasks": 90.0
+   },
+   "AC8_0010.json": {
+    "maxRouteCost": 666.2178757727418,
+    "totalRouteCosts": 2018.0237566007002,
+    "iterations": 48.0,
+    "computeTime": 264.6553575959988,
+    "num_tasks": 101.0
+   },
+   "AC8_0012.json": {
+    "maxRouteCost": 591.4014718384454,
+    "totalRouteCosts": 1873.211433319228,
+    "iterations": 52.0,
+    "computeTime": 158.06679279299715,
+    "num_tasks": 79.0
+   },
+   "AC8_0014.json": {
+    "maxRouteCost": 512.5574388499117,
+    "totalRouteCosts": 1862.2164968504849,
+    "iterations": 37.0,
+    "computeTime": 103.98266879000585,
+    "num_tasks": 73.0
+   },
+   "AC9_0001.json": {
+    "maxRouteCost": 623.6998008857751,
+    "totalRouteCosts": 1935.558326570354,
+    "iterations": 61.0,
+    "computeTime": 289.02351404899673,
+    "num_tasks": 92.0
+   },
+   "AC9_0002.json": {
+    "maxRouteCost": 580.6971941231487,
+    "totalRouteCosts": 1927.0834165821898,
+    "iterations": 94.0,
+    "computeTime": 254.66614658800245,
+    "num_tasks": 88.0
+   },
+   "AC9_0009.json": {
+    "maxRouteCost": 807.3726779867721,
+    "totalRouteCosts": 1990.271336612475,
+    "iterations": 99.0,
+    "computeTime": 481.9032837140039,
+    "num_tasks": 100.0
+   },
+   "AC9_0018.json": {
+    "maxRouteCost": 618.7485050383598,
+    "totalRouteCosts": 1911.7600471621686,
+    "iterations": 62.0,
+    "computeTime": 295.4391279440024,
+    "num_tasks": 103.0
+   }
+  }
+ }
+}

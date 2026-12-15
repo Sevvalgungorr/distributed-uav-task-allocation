@@ -2152,3 +2152,24 @@ Katmanlar (önerilen):
 - **Hesap bütçesi Python uygulamasına bağlı.** Sonuç "bu uygulamalarla, bu bütçede" diye yazılır.
 - **30 harita AC300'ün tamamı değil:** sonuç bu örneklem için geçerli. Tohum kayıtlı olduğu için genişletilebilir.
 - **Yön kararı GA'da çözme kuralıyla veriliyor** (yakın uç). corrected CBBA iki yönü de değerlendiriyor; bu GA'yı biraz kısıtlar. İstenirse yön geni eklenebilir.
+
+### D9 uygulama durumu (15 Aralık 2026; kod hazır, koşular D8 bitince başlıyor)
+- **Kod:**
+  - `baselines/fast_cbba.py`: hızlı puanlayıcı; `CbbaAgent` alt sınıfı, swarm_core değişmedi.
+  - `baselines/ga.py`: GA.
+  - `experiments/d9_benchmark.py`: harita seçimi, kalkış dizisinin yeniden oynatılması, tek koşu, ortak değerlendirme.
+  - `experiments/d9_runner.py`: koşu yöneticisi; D8 yöneticisi çalıştığı sürece bekler.
+  - `experiments/d9_report.py`: tablolar, Wilcoxon + Holm, şekiller.
+  - Testler: `tests/test_fast_cbba.py`, `test_ga.py`, `test_d9.py`.
+- **Hızlı puanlayıcı:**
+  - AC10_0000 alt kümelerinde iki modda eski `run_cbba` ile bit bit aynı (atama, yön, tur, rota süreleri; `==`).
+  - Artımlı değerler kesin değere 1e-9 içinde. corrected modda ~10× hızlı, paper_compat'ta 2–5×.
+  - Tam boy doğrulama koşu yöneticisinde:
+    - 12 `verify_*` koşusu: AC10_0000'da D7'nin 6 durumu × 2 mod; corrected D7 kayıtlarıyla, paper_compat aynı koşuda eski puanlayıcıyla.
+    - 20 `ref_*` koşusu: ilk 5 harita × 2/4 İHA × 2 mod, eski puanlayıcıyla.
+- **Kalkış dizisinin yeniden oynatılması doğrulandı:**
+  - Yazarların kodu her haritada kalkıştan sonra her ajan için 3 `random.uniform` daha çağırıyor (ajan rengi, T23 CBBA.py:28-33). Bu da yeniden oynatılıyor.
+  - Denenen 3 küçük haritanın 2'sinde (AC1_0017, AC2_0005) bizim paper_compat sonucumuz yazarların dosyasıyla 2 ve 4 İHA'da **birebir aynı**: makespan, toplam süre ve tur. AC1_0012'de farklı (2 İHA: 823,8 / 811,4 s; tur 49 / 42). Neden henüz incelenmedi; raporda harita harita yazılır.
+- **Gözlem (önceden var olan davranış):** eski `run_cbba` 1 İHA'lı paper_compat'ta yakınsamıyor (AC10 ilk 25 görev, 1000 tur). D9'da 1 İHA yok; testte iki sürümün aynı hatayı verdiği kontrol ediliyor. Nedeni incelenmedi.
+- **GA parametreleri** (nüfus 100, turnuva 3, çaprazlama 0,9, mutasyon 0,2, seçkin 2, işleçler OX + ters çevirme/yer değiştirme): **bizim seçimimiz / doğrulanmalı.** [CR06]/[Y13] PDF'leri gelince güncellenecek.
+- **İş sayısı:** 752 koşu. 600'ü GA: 30 harita × 2 İHA ayarı × 10 tohum; her koşu 5× bütçe, 1× kontrol anıyla.
