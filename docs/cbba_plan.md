@@ -857,6 +857,7 @@ A0 harita / Gazebo işaretçileri      → aynı kod; panelde "CBBA"
 | D6 | Gazebo gösterimi | AC10_0000, 5 İHA × 600 s | Makalede yok |
 | D7 | İHA sayısı – bitiş süresi (makespan) | AC10_0000, 1/2/4/6 İHA (6 yalnızca ortak kalkış), corrected; ayrıntı: "D7 ve D8" bölümü | Makalede yok — **bizim genişletmemiz** |
 | D8 | Şerit bölme (hocanın önerisi) | D7 koşulları, bölme açık/kapalı; ayrıntı: "D7 ve D8" bölümü | Makalede yok — **bizim genişletmemiz**; ilgili: Whitten vd. 2011 (CCBBA) |
+| D9 | "Neden CBBA?" — Genetik Algoritma ile karşılaştırma (hocanın sorusu) | AC300'den sabit tohumla 30 harita, 2 İHA × 1500 s ve 4 İHA × 750 s; ayrıntı: "D9" bölümü | Makalede yok — **bizim genişletmemiz**; GA: Carter & Ragsdale 2006 |
 
 ## C8. "MAKALEDE YOK" maddeleri — kararlar ve trajallocpy karşılaştırması
 
@@ -2038,3 +2039,116 @@ Katmanlar (önerilen):
 3. Güvenlik için bekleme kuralı (14,5 m), CCBBA'nın gelecek çalışmaya bırakılması.
 4. Depot (0,0) ve rastgele depot duyarlılık analizinin yapılıp yapılmayacağı.
 
+## D9 — "Neden CBBA?": Genetik Algoritma ile karşılaştırma (PLAN, 15 Aralık 2026; onaylandı)
+
+**Kararlar (kullanıcı onayı, 15 Aralık 2026):**
+1. Hızlı puanlayıcı (a), `swarm_core`'a dokunmadan. D7 bilinen sonuçlarında ve seçilen haritalarda, iki modda, eski puanlayıcıyla bit bit aynı sonuç testle gösterilir. GA bütçesi: hızlandırılmış CBBA corrected'ın CPU süresinin 1× ve 5×'i. ✅
+2. Wilcoxon için `.venv`'e scipy kurulur. ✅
+3. [CR06] ve [Y13] tam metinleri kullanıcı tarafından aranıyor. O zamana kadar kaynağı doğrulanamayan GA parametreleri "bizim seçimimiz / doğrulanmalı"; PDF gelince güncellenir. ✅
+4. AC300, CoverageTasks deposundan indirilir (commit `1208372`, MIT lisansı); lisans ve commit belgeye yazılır. ✅
+5. D9 koşuları D8 koşuları bittikten sonra başlar. ✅
+
+> **Bizim genişletmemiz.** Hocanın sorusu: "Neden CBBA?" Grøntved vd. 2023 CBBA'yı yalnızca merkezi bir kesin/yaklaşık yöntemle (Agarwal & Akella 2022) karşılaştırıyor, metasezgiselle karşılaştırmıyor. Bu bölüm onaylanmadan kod yazılmaz (§14.1). Sonuç CBBA aleyhine çıksa da olduğu gibi raporlanır.
+
+**Soru:** Aynı görevler, aynı puan, aynı hareket modeli, aynı kapasite ve aynı kalkışla, merkezi çalışan bir Genetik Algoritma (GA) CBBA'dan daha iyi atama buluyor mu? Bulursa bunun bedeli ne (hesap süresi, merkezde toplanması gereken veri, tek nokta arızası)?
+
+### Kaynaklar (künyeler Crossref kaydından doğrulandı, 15 Aralık 2026; tam metinler henüz okunmadı)
+- **[CR06]** Carter, A. E., Ragsdale, C. T. (2006). A new approach to solving the multiple traveling salesperson problem using genetic algorithms. *European Journal of Operational Research*, 175(1), 246–257. DOI 10.1016/j.ejor.2005.04.027. İki parçalı kromozom (görev sırası + İHA başına görev sayısı).
+- **[Y13]** Yuan, S., Skinner, B., Huang, S., Liu, D. (2013). A new crossover approach for solving the multiple travelling salesmen problem using genetic algorithms. *EJOR*, 228(1), 72–82. DOI 10.1016/j.ejor.2013.01.043. İki parçalı kromozom için çaprazlama (TCX).
+- **[W45]** Wilcoxon, F. (1945). Individual comparisons by ranking methods. *Biometrics Bulletin*, 1(6), 80–83. DOI 10.2307/3001968. Eşleştirilmiş işaretli sıralar testi.
+- **[D06]** Demšar, J. (2006). Statistical comparisons of classifiers over multiple data sets. *Journal of Machine Learning Research*, 7, 1–30. Algoritmaları birden çok veri kümesinde karşılaştırırken Wilcoxon işaretli sıralar testini öneriyor. **DOI yok; künye doğrulanmalı.**
+- **[H79]** Holm, S. (1979). A simple sequentially rejective multiple test procedure. *Scandinavian Journal of Statistics*, 6(2), 65–70. Çoklu test düzeltmesi. **DOI yok; künye doğrulanmalı.**
+- **Doğrulanmalı:** GA işleçlerinin (seçim, çaprazlama, mutasyon) ve parametrelerinin [CR06]/[Y13]'teki tam tanımları. Tam metin okunmadan kod yazılmaz; erişilemeyen her değer "bizim seçimimiz" olarak işaretlenir.
+
+### Benchmark
+| Ayar | Değer | Kaynak / gerekçe |
+|---|---|---|
+| Veri | CoverageTasks AC300 (300 harita, 35–161 görev; ortalama 89,8) | §12; depo commit'i `1208372` (AC10_0000 ile aynı) |
+| Harita seçimi | 300 haritadan **30**, `random.Random(20261215).sample(sorted(adlar), 30)` | Sayı kullanıcı kararı; tohum **bizim seçimimiz**; tohum ve liste `docs/evidence/d9/maps.json`'a yazılır |
+| İHA ve kapasite | 2 İHA × 1500 s, 4 İHA × 750 s | [G Fig. 4–5]; yazarların sonuç dosyaları da tam bu ikisi (`2robots_1500capacity`, `4robots_750capacity`) |
+| Hareket, λ, ω | v_max 3 m/s, a_max 1 m/s², λ 0,95, ω 15 | [G §V], C4 |
+| Kalkış | Harita başına ortak rastgele depot, K4 kuralı ve T23 tohumu (1352323); bütün yöntemlerde aynı | K4. Yazarlarla karşılaştırma için T23'ün rastgele dizisi, yazarların dosyasındaki harita sırasıyla yeniden üretilir (aşağıda) |
+
+### Yöntemler
+1. **CBBA corrected** (projenin modu, K14) ve **CBBA paper_compat** (makaleyle uyumlu). `swarm_core`'a dokunulmaz.
+2. **GA (merkezi)**, ayrı modül `baselines/ga.py` + `tests/test_ga.py`:
+   - Kodlama: iki parçalı kromozom [CR06]. 1. parça bütün görevlerin bir permütasyonu; 2. parça İHA başına görev sayısı (toplamı = görev sayısı).
+   - Çözme (bizim seçimimiz): her İHA kendi görevlerini sırayla uçar. Şeride giriş yönü, CBBA'nın kuralıyla seçilir: yakın uca gir [G §IV-A]. Bu yüzden yön için ayrı gen yok. Kapasiteyi aşacak görev atlanır ve atanmamış sayılır.
+   - Uygunluk: aşağıdaki ortak puan, yani CBBA'nın amacıyla aynı.
+   - Çaprazlama, mutasyon, seçim, nüfus, oranlar: [CR06] ya da [Y13] tam metninden. Erişilemeyen değerler "bizim seçimimiz".
+   - Başlangıç nüfusu rastgele. CBBA çözümüyle tohumlanmaz, karşılaştırma bağımsız kalsın diye (bizim seçimimiz).
+   - **10 tohum:** 1–10, kayıtlı.
+   - **Hesap bütçesi:** aynı haritada ve aynı İHA sayısında CBBA corrected'ın CPU süresinin (1) 1 katı, (2) 5 katı. Süre `time.process_time` ile ölçülür (tek çekirdek). Böylece paralel koşular birbirinin bütçesini etkilemez.
+     - Tek koşu 5× bütçeyle yapılır; en iyi çözüm 1× anında da kaydedilir. GA bütçeden bağımsız çalıştığı için bu iki ayrı koşuyla aynı sonucu verir; koşu sayısı 6'dan 5 kata iner.
+3. **Eşik tabanlı model (D1-E):** henüz kodda yok, **D9'a girmez.** Hazır olunca aynı benchmark'ta eklenebilir.
+
+### Ölçütler
+- **Toplam puan:** Σ_İHA Σ_görev λ^τ, [G Eq. 6]. τ = depodan girişe kadar birikmiş geçiş süresi. Bütün yöntemlerin sonucu **aynı değerlendiriciyle** (swarm_core.scoring, corrected tanımı, depo terimi yok) yeniden puanlanır.
+- **Makespan:** en uzun rota süresi, depoya dönüş dahil (K12).
+- Toplam rota süresi ve atanmamış görev sayısı.
+- **Çakışma:** aynı görevin birden çok İHA'da olması. GA'da yapı gereği 0; CBBA'da 0 olmalı.
+- **Hesap süresi:** CPU (process_time) ve duvar saati.
+- **İletişim** (bizim ölçü tanımımız, 8 bayt/değer, D7 ile aynı):
+  - CBBA: mesaj sayısı = tur × N × (N−1); boyut = 8·2·n_görev + 16·N bayt/mesaj.
+  - GA: merkeze N İHA durumu (kalkış x, y, kapasite: 24 bayt), görevler merkezde bilinmiyorsa 32·n_görev bayt. Geri dönüşte her İHA'ya kendi yolu: görev başına sıra + yön, 16 bayt.
+  - İki sayı aynı tabloda verilir. Ayrıca nitel fark yazılır: GA'da merkeze herkesin ulaşması gerekir (tek nokta arızası); CBBA'da gerekmez.
+
+### Eşleştirilmiş karşılaştırma ve istatistik
+- **Birim:** harita. Her harita ve ayarda GA'nın 10 tohumunun **ortancası**, CBBA'nın tek (deterministik) sonucuyla eşleştirilir. Ayrıca GA'nın en iyi tohumu da gösterilir; bu GA'yı kayıran bir bilgidir.
+- **Kazanma oranı:** kaç haritada GA > CBBA, eşit, GA < CBBA.
+- **Fark:** ortalama ve ortanca; yüzde fark da verilir.
+- **Test:** Wilcoxon işaretli sıralar, iki yönlü [W45]; algoritma karşılaştırmasında önerilen test [D06].
+  - Karşılaştırma sayısı: 2 İHA sayısı × 2 bütçe × 2 CBBA modu × 2 ana ölçüt (puan, makespan) = 16 test. p değerleri Holm ile düzeltilir [H79].
+  - `scipy.stats.wilcoxon` (karar 2).
+- **Yazarların sonuçlarıyla karşılaştırma (paper_compat):** `benchmarks/AC300/2robots_1500capacity_AC300.csv` ve `4robots_750capacity_AC300.csv`.
+  - Bu dosyalarda puan yok. Karşılaştırılan ölçütler maxRouteCost, totalRouteCosts ve iterations; harita harita fark ve oran.
+  - Depot: T23 `random.seed(1352323)` bir kez çağırıyor; haritalar `os.listdir` sırasıyla işleniyor ve bu sıra CSV'deki satır sırası. Sınır 1,01 büyütülüyor. Bizim kopyamız bu diziyi CSV sırasıyla yeniden oynatır.
+  - **Risk:** dizide bizim görmediğimiz başka rastgele çağrılar varsa kalkışlar tutmaz. O zaman fark olduğu gibi raporlanır ve neden yazılır.
+
+### Süre tahmini (ölçümlerden)
+- **Bizim CBBA'mız AC10_0000'da (107 görev):** 2 İHA × 1500 s, corrected 989 s; 4 İHA × 750 s 794 s (D7 ek koşu). paper_compat ilk 3 turda corrected'ın ~0,58'i kadar sürdü (63 s'ye 110 s).
+- **AC300 ortalama ölçek:** CBBA süresi kabaca görev sayısının küpüyle büyüyor (profil aşağıda). E[(T/107)³] = 0,81 (yazarların dosyasındaki görev sayılarından).
+- **Harita başına CPU:** CBBA corrected ≈ 800 + 640 s; paper_compat ≈ 460 + 370 s; toplam ≈ 2.300 s. 30 haritada ≈ **19 CPU-saat**.
+- **GA:** 10 tohum × 5 × (800 + 640) s × 30 harita ≈ 2,16 milyon s ≈ **600 CPU-saat**.
+- **12 paralel işle** (D7 ile aynı sınır) yaklaşık **52 saat (2+ gün)**. Bu çok uzun. Aşağıdaki hızlandırma önerilir.
+
+### Hızlandırma önerisi (CBBA'nın sonucunu değiştirmeden)
+**Profil (AC10_0000, 2 İHA, corrected, 3 tur, 15 Aralık 2026):**
+- Sürenin %93'ü `Scorer.path_cost` (67 s) ve `Scorer.path_reward` (76 s) içinde. Her aday ekleme (görev × yer × yön) için rotanın tamamı baştan hesaplanıyor: demet başına O(n_görev · L²).
+- Yol uzunlukları zaten önbellekte (`Environment`); darboğaz toplama işlemleri.
+
+**Seçenekler:**
+1. **Artımlı ekleme hesabı + kesin yeniden hesap (önerilen).**
+   - Rotanın önek süreleri ve λ^τ toplamları bir kez hesaplanır. Bir eklemenin puanı ve süresi O(1)'de bulunur: ekleme sonrası kısım λ^Δ ile çarpılır.
+   - Kayan nokta toplama sırası değiştiği için değerler son basamakta farklı olabilir. Eşitlik bozulmasın diye ikinci adım var: her görev için en iyiye ε (ör. 10⁻⁹·|S|) kadar yakın adaylar ve kapasite sınırına ε kadar yakın olanlar mevcut fonksiyonlarla **kesin** olarak yeniden hesaplanır. Seçim eski kuralla yapılır (`<=`, kesinlikle büyükse ters).
+   - Böylece teklifler bit bit aynı kalır.
+   - `swarm_core`'a dokunmadan yapılır: `baselines/fast_scorer.py` içinde `Scorer` alt sınıfı; CBBA ajanları deney kodunda bu puanlayıcıyla kurulur.
+   - Tahmini hızlanma 10–30× (ölçülecek).
+2. **Paralel:** haritalar ve tohumlar ayrı işlemlerde (D7 gibi). Sonucu hiç değiştirmez; zaten planda.
+3. Bir turdaki ajanları paralel çalıştırmak: ajanlar tur içinde bağımsız. Sonucu değiştirmez ama işlem başına ek yük var; 1. seçenekten sonra gerekirse.
+
+**Doğrulama testi:**
+- Hızlı ve eski puanlayıcı aynı girdilerde **aynı** atamayı, yönleri, tur sayısını ve rota sürelerini vermeli (`==`, tolerans yok):
+  - AC10_0000: D7 altın değerleri (1 İHA 1812,6 s / 1 tur; 2 İHA 1075,5 s / 65 tur; 4 İHA 538,8 s / 133 tur; kapasiteli 2×1500, 4×750), iki modda.
+  - 30 haritanın her birinde 2 ve 4 İHA, iki modda. Eski puanlayıcıyla koşu zaten "CBBA referansı" olarak gerekecek; olmazsa ilk 5 harita.
+- Rastgele özellik testi: rastgele rota + ekleme için artımlı değer, tam hesaba 10⁻⁹ içinde.
+
+**Önemli yan etki (karar 1: (a) seçildi):** GA'nın bütçesi CBBA'nın hesap süresine bağlı. CBBA 20 kat hızlanırsa GA'nın bütçesi de 20 kat küçülür. Bu adildir (iki yöntem de en iyi uygulamasıyla), ama sonuç uygulamanın verimliliğine bağlı olur. Seçenekler:
+- (a) Bütçe = hızlandırılmış CBBA'nın süresi (önerilen; GA da aynı hızlı değerlendiriciyi kullanır).
+- (b) Bütçe = eski, yavaş CBBA'nın süresi (GA'ya daha cömert; hesap ~600 CPU-saat).
+
+**Hızlandırmayla tahmin (a):** CBBA ~1–2 CPU-saat + GA ~20–60 CPU-saat; 12 paralelde **3–6 saat**. Kod ve testler ~1 gün iş. Hızlanma 10×'un altında kalırsa süre yeniden bildirilir.
+
+### Çıktılar
+- `docs/evidence/d9/maps.json` (tohum + harita listesi + kalkışlar), `results.md` + `results_all.json`, sade yorum `yorum.md`.
+- Şekiller (`docs/figures/`):
+  - `d9_score_paired.png`: harita başına CBBA ve GA puanı, eşleştirilmiş.
+  - `d9_makespan_paired.png`.
+  - `d9_compute_comm.png`: hesap süresi ve iletişim.
+  - `d9_authors.png`: bizim paper_compat ile yazarların makespan değerleri.
+
+### Etkileşimler ve sınırlar (planlanan)
+- **GA merkezi:** iletişim kaybı ve İHA arızası (D4/D5) GA için tanımsız. D9 yalnızca atama kalitesini ve bedelini karşılaştırır; CBBA'nın dağıtık olmasının değeri nitel olarak yazılır.
+- **Hesap bütçesi Python uygulamasına bağlı.** Sonuç "bu uygulamalarla, bu bütçede" diye yazılır.
+- **30 harita AC300'ün tamamı değil:** sonuç bu örneklem için geçerli. Tohum kayıtlı olduğu için genişletilebilir.
+- **Yön kararı GA'da çözme kuralıyla veriliyor** (yakın uç). corrected CBBA iki yönü de değerlendiriyor; bu GA'yı biraz kısıtlar. İstenirse yön geni eklenebilir.
