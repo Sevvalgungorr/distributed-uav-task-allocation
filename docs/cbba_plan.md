@@ -2173,3 +2173,24 @@ Katmanlar (önerilen):
 - **Gözlem (önceden var olan davranış):** eski `run_cbba` 1 İHA'lı paper_compat'ta yakınsamıyor (AC10 ilk 25 görev, 1000 tur). D9'da 1 İHA yok; testte iki sürümün aynı hatayı verdiği kontrol ediliyor. Nedeni incelenmedi.
 - **GA parametreleri** (nüfus 100, turnuva 3, çaprazlama 0,9, mutasyon 0,2, seçkin 2, işleçler OX + ters çevirme/yer değiştirme): **bizim seçimimiz / doğrulanmalı.** [CR06]/[Y13] PDF'leri gelince güncellenecek.
 - **İş sayısı:** 752 koşu. 600'ü GA: 30 harita × 2 İHA ayarı × 10 tohum; her koşu 5× bütçe, 1× kontrol anıyla.
+
+### D9 ek: GA parametre kaynağı ve duyarlılık taraması (kullanıcı isteği, 15 Aralık 2026)
+- **Parametre kaynağı (açık erişim, tam metin okundu):** Mahmoudinazlou, S., Kwon, C. (2023). A Hybrid Genetic Algorithm for the min-max Multiple Traveling Salesman Problem. arXiv:2307.07120v3, DOI 10.48550/arXiv.2307.07120. Yayın yeri belirtilmemiş. Sayfalar arXiv v3 PDF'inin sayfaları:
+  - s. 18 (Bölüm 4 girişi): µ = 10, λ = 20, k_turnuva = 2, P_remove = 0,1.
+  - s. 8–9 (Bölüm 3, Algoritma 1): nüfus µ ile µ+λ arasında. Her yinelemede turnuvayla iki ebeveyn seçiliyor, bir çaprazlama yapılıyor, bir çocuk üretiliyor (satır 4–8). Nüfus µ+λ olunca en iyi µ birey kalıyor (satır 9–11).
+  - Çaprazlama her çifte uygulanıyor (satır 5). Bu yüzden **çaprazlama oranı 1,0**; bu bizim okumamız, kaynakta ayrı bir oran yok.
+  - s. 14 (Bölüm 3.4): kesişme giderme P_remove = 0,1 olasılıkla uygulanıyor ve "can be considered a mutation" deniyor. Bu yüzden **mutasyon olasılığı 0,1**. Mutasyon işleci bizim.
+  - Carter & Ragsdale 2006 ve Yuan 2013 bu makalede de anılıyor (s. 5, Tablo 1 s. 8), ama parametreleri verilmiyor. İkisi yapı kaynağı olarak künyede kalıyor; PDF'ler gelince güncellenecek.
+- **Kaynaktan farklar (bizim seçimimiz, gerekçeleriyle; `baselines/ga.py` başı):**
+  - Kodlama iki parçalı [CR06]. Kaynak tek tur + Split kullanıyor.
+  - Kaynağın yerel aramaları yok (s. 14–16), çeşitlilik terimli uygunluk ve çeşitlendirme de yok. Bu, GA'mızı kaynaktaki HGA'dan zayıf kılar; sonuç "yerel aramasız GA" için geçerli.
+  - Başlangıç nüfusu rastgele (kaynak sezgisellerle tohumluyor, s. 12–13).
+  - Durma CPU bütçesiyle (kaynak: 2500 nesil iyileşmeme, s. 19).
+  - İlk sürümün nesil tabanlı döngüsü (kaynaksız: nüfus 100 vb.) LEGACY olarak duruyor; D9 kullanmıyor.
+- **Duyarlılık taraması:**
+  - Bir seferde bir parametre değiştiriliyor, kaynaktaki değer merkezde:
+    - µ/λ: 5/10, **10/20**, 20/40 (λ = 2µ oranı korunur).
+    - Çaprazlama: 0,8, 0,9, **1,0**. Kaynak değeri üst sınır olduğu için merkezde olamıyor; iki değer altında.
+    - Mutasyon: 0,05, **0,1**, 0,2.
+  - İlk 5 harita (ref haritaları) × 2/4 İHA × 10 tohum × 6 varyant = 600 koşu. Ana koşulardan sonra kuyrukta.
+  - Sonuçlar olduğu gibi ayrı tabloda raporlanır. **Ana karşılaştırmada kaynaktaki değerler kullanılır; en iyi değer sonradan seçilmez.**

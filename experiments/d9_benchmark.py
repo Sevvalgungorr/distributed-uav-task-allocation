@@ -178,17 +178,27 @@ def run_cbba_job(name, n_uav, mode, depot, fast=True, maps_dir=MAPS_DIR):
             "reversed": {str(u): v for u, v in alloc.reversed.items()}, **ev}
 
 
-def run_ga_job(name, n_uav, seed, depot, budget_s, maps_dir=MAPS_DIR, max_generations=None):
-    """budget_s: CBBA corrected'ın CPU süresi; kontrol anları BUDGET_X katları."""
+GA_BASE = {"mu": ga_mod.MU, "lam": ga_mod.LAMBDA, "k": ga_mod.TOURNAMENT_K, "p_cross": ga_mod.P_CROSS,
+           "p_mut": ga_mod.P_MUT}                    # [MK23] (baselines/ga.py); ana karşılaştırmada BU kullanılır
+# Duyarlılık taraması (kullanıcı isteği 15 Aralık 2026): bir seferde bir parametre; kaynaktaki değer merkezde.
+# Çaprazlama oranı kaynakta 1,0 (üst sınır) -> merkezde olamaz; 0,8 ve 0,9 altta. λ = 2µ oranı korunur.
+# Ana karşılaştırmada sonradan "en iyi" değer SEÇİLMEZ (önceden belirlenen GA_BASE kullanılır).
+SWEEP = {"mu5": {"mu": 5, "lam": 10}, "mu20": {"mu": 20, "lam": 40},
+         "pc0.8": {"p_cross": 0.8}, "pc0.9": {"p_cross": 0.9},
+         "pm0.05": {"p_mut": 0.05}, "pm0.2": {"p_mut": 0.2}}
+N_SWEEP_MAPS = 5                                       # kullanıcı isteği: önce 5 haritada (ilk 5 = ref haritaları)
+
+
+def run_ga_job(name, n_uav, seed, depot, budget_s, maps_dir=MAPS_DIR, max_iterations=None, variant=None):
+    """budget_s: CBBA corrected'ın CPU süresi; kontrol anları BUDGET_X katları. variant: SWEEP anahtarı ya da None."""
     tasks, env, lanes = load_map(name, maps_dir)
     sc = Scorer(env, "corrected")
     prob = ga_mod.Problem(lanes, depot, n_uav, CONFIGS[n_uav], sc)
     cps = {x: x * budget_s for x in BUDGET_X}
-    res = ga_mod.run_ga(prob, seed, list(cps.values()), max_generations=max_generations)
-    out = {"map": name, "n_uav": n_uav, "method": "ga", "seed": seed, "budget_ref_cpu_s": budget_s,
-           "n_tasks": len(tasks), "params": {"pop": ga_mod.POP, "tournament_k": ga_mod.TOURNAMENT_K,
-                                             "p_cross": ga_mod.P_CROSS, "p_mut": ga_mod.P_MUT, "elite": ga_mod.ELITE},
-           "budgets": {}}
+    params = dict(GA_BASE, **(SWEEP[variant] if variant else {}))
+    res = ga_mod.run_ga(prob, seed, list(cps.values()), max_iterations=max_iterations, **params)
+    out = {"map": name, "n_uav": n_uav, "method": "ga" if not variant else f"ga_{variant}", "variant": variant,
+           "seed": seed, "budget_ref_cpu_s": budget_s, "n_tasks": len(tasks), "params": params, "budgets": {}}
     for x, cp in cps.items():
         r = res[cp]
         best = r["best"]

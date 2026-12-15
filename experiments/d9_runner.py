@@ -61,6 +61,9 @@ def jobs(m=None):
     out += [(f"{stem(x)}_n{n}_cbba_paper_compat", x, n, "cbba_paper_compat", None) for n in b.CONFIGS for x in maps]
     out += [(f"{stem(x)}_n{n}_ga_s{s}", x, n, f"ga_s{s}", f"{stem(x)}_n{n}_cbba_corrected")
             for n in b.CONFIGS for x in maps for s in b.GA_SEEDS]
+    # duyarlılık taraması (ana koşulardan sonra; ilk N_SWEEP_MAPS harita)
+    out += [(f"{stem(x)}_n{n}_gasw_{v}_s{s}", x, n, f"gasw_{v}_s{s}", f"{stem(x)}_n{n}_cbba_corrected")
+            for v in b.SWEEP for n in b.CONFIGS for x in maps[:b.N_SWEEP_MAPS] for s in b.GA_SEEDS]
     return out
 
 
@@ -74,9 +77,10 @@ def run_job(jid, runs_dir=RUNS_DIR, maps_dir=b.MAPS_DIR, m=None):
         write_json_atomic(runs_dir / f"{jid}.json", r)
         return r
     depot = m["depots"][str(n)][name]
-    if method.startswith("ga_s"):
+    if method.startswith("ga_s") or method.startswith("gasw_"):
         ref = json.loads((runs_dir / f"{dep}.json").read_text())
-        r = b.run_ga_job(name, n, int(method[4:]), depot, ref["cpu_s"], maps_dir=maps_dir)
+        variant, seed = (None, int(method[4:])) if method.startswith("ga_s") else method[5:].rsplit("_s", 1)
+        r = b.run_ga_job(name, n, int(seed), depot, ref["cpu_s"], maps_dir=maps_dir, variant=variant)
     elif method.startswith("ref_"):
         r = b.run_cbba_job(name, n, method[4:], depot, fast=False, maps_dir=maps_dir)
         r["method"] = method
@@ -127,7 +131,7 @@ def manager():
         started = False
         if len(running) < MAX_PARALLEL and mem_used_pct() < MEM_LIMIT_PCT:
             for k, j in enumerate(pending):
-                dep = j[4] if j[3].startswith("ga_s") else None
+                dep = j[4] if j[3].startswith(("ga_s", "gasw_")) else None
                 if dep and not (RUNS_DIR / f"{dep}.json").exists():
                     if dep not in running and not any(p[0] == dep for p in pending):
                         log(f"{j[0]}: bagimlilik {dep} yok (hata?); atlandi")
@@ -157,7 +161,7 @@ def status():
                and alive(int((STATE_DIR / f"{j[0]}.pid").read_text()))]
     by = {}
     for j in all_jobs:
-        k = j[3].split("_s")[0] if j[3].startswith("ga_s") else j[3]
+        k = ("ga" if j[3].startswith("ga_s") else "ga_tarama" if j[3].startswith("gasw_") else j[3])
         d = by.setdefault(k, [0, 0])
         d[0] += j[0] in done
         d[1] += 1

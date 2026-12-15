@@ -40,8 +40,8 @@ def tables(m, runs):
     """{(n, harita): {"cbba_corrected": r, "cbba_paper_compat": r, "ga": [r...]}}"""
     out = {}
     for r in runs.values():
-        if "map" not in r or r["method"].startswith("ref_"):
-            continue
+        if "map" not in r or r["method"].startswith("ref_") or r.get("variant"):
+            continue                                       # tarama varyantları ana karşılaştırmaya girmez
         d = out.setdefault((r["n_uav"], r["map"]), {"ga": []})
         if r["method"] == "ga":
             d["ga"].append(r)
@@ -90,6 +90,35 @@ def paired(data, n_uav, budget, mode, key, high_better):
             "ga_wins": ga_w, "ties": len(rows) - ga_w - cb_w, "cbba_wins": cb_w, "ga_best_seed_wins": best_w,
             "mean_diff": st.mean(diff), "median_diff": st.median(diff), "mean_pct": st.mean(pct) if pct else None,
             "p": float(p), "rows": rows}
+
+
+def sweep(m, runs, data):
+    """Duyarlılık taraması: varyant × İHA × bütçe -> ilk 5 haritada, harita başına 10 tohum ortancasının
+    ortalaması; ayrıca CBBA corrected'a göre GA'nın kazandığı harita sayısı. "kaynak" = ana koşudaki GA."""
+    maps = m["maps"][:b.N_SWEEP_MAPS]
+    out = []
+    for v in ["kaynak"] + list(b.SWEEP):
+        for n in sorted(b.CONFIGS):
+            for bud in ("1", "5"):
+                meds, mks, wins, cnt = [], [], 0, 0
+                for mp in maps:
+                    if v == "kaynak":
+                        gs = data.get((n, mp), {}).get("ga", [])
+                    else:
+                        gs = [r for r in runs.values() if r.get("variant") == v and r["map"] == mp and r["n_uav"] == n]
+                    cb = data.get((n, mp), {}).get("cbba_corrected")
+                    if len(gs) < len(b.GA_SEEDS) or not cb:
+                        continue
+                    med = st.median(g["budgets"][bud]["reward"] for g in gs)
+                    meds.append(med)
+                    mks.append(st.median(g["budgets"][bud]["makespan_s"] for g in gs))
+                    wins += med > cb["reward"]
+                    cnt += 1
+                if cnt:
+                    params = b.GA_BASE if v == "kaynak" else dict(b.GA_BASE, **b.SWEEP[v])
+                    out.append({"variant": v, "params": params, "n_uav": n, "budget": bud, "maps": cnt,
+                                "mean_reward": st.mean(meds), "mean_makespan_s": st.mean(mks), "ga_wins": wins})
+    return out
 
 
 def verification(runs):
@@ -276,7 +305,7 @@ def build(runs_dir=None, out_dir=b.EVIDENCE, fig_dir=FIG_DIR):
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "results_all.json").write_text(json.dumps(
         {"pending": pending, "tests": [dict(v, rows=[list(r) for r in v["rows"]]) for v in tests.values()],
-         "verify": ver, "ref_checks": refs, "authors": auth,
+         "verify": ver, "ref_checks": refs, "authors": auth, "sweep": sweep(m, runs, data),
          "summary": {str(n): method_summary(data, n) for n in b.CONFIGS}}, ensure_ascii=False, indent=1))
     md = ["# D9 — \"Neden CBBA?\": CBBA ile Genetik Algoritma (30 AC300 haritası)", "",
           "Bizim genişletmemiz. Plan: docs/cbba_plan.md \"D9\". Koşular `python -m experiments.d9_runner --run`, "
@@ -286,8 +315,9 @@ def build(runs_dir=None, out_dir=b.EVIDENCE, fig_dir=FIG_DIR):
           "- Kalkış: yazarların rastgele dizisi (tohum 1352323) yeniden oynatıldı (K4). İHA × kapasite: 2 × 1500 s, 4 × 750 s.",
           "- Puan: Σ λ^τ (λ = 0,95, τ = birikmiş geçiş süresi) [G Eq. 6], bütün yöntemler aynı değerlendiriciyle. "
           "Makespan: en uzun rota süresi, depoya dönüş dahil.",
-          "- GA: merkezi, iki parçalı kromozom [Carter & Ragsdale 2006]; işleç ve parametreler bizim seçimimiz / "
-          "doğrulanmalı (baselines/ga.py). 10 tohum; bütçe = aynı haritada hızlandırılmış CBBA corrected'ın CPU "
+          "- GA: merkezi, iki parçalı kromozom [Carter & Ragsdale 2006]; µ+λ düzeni ve parametreler (µ 10, λ 20, "
+          "turnuva 2, çaprazlama 1,0, mutasyon 0,1) Mahmoudinazlou & Kwon 2023 (arXiv:2307.07120, s. 9, 14, 18); "
+          "işleçler ve yerel aramasızlık bizim seçimimiz (baselines/ga.py). 10 tohum; bütçe = aynı haritada hızlandırılmış CBBA corrected'ın CPU "
           "süresinin 1× ve 5×'i.",
           "- Test: Wilcoxon işaretli sıralar (iki yönlü) [Wilcoxon 1945; Demšar 2006], Holm düzeltmesi [Holm 1979], "
           f"{len(tests)} test.", ""]
@@ -315,6 +345,16 @@ def build(runs_dir=None, out_dir=b.EVIDENCE, fig_dir=FIG_DIR):
                   f"{t['cbba_wins']} | {t['ga_best_seed_wins']} | {_f(t['mean_diff'], 3)} | {_f(t['median_diff'], 3)} | "
                   f"{_f(t['mean_pct'], 2)} | {t['p']:.2g} | {t['p_holm']:.2g} |")
     md += ["", "Puanda pozitif fark GA lehine; makespan'de negatif fark GA lehine.", ""]
+    sw = sweep(m, runs, data)
+    if sw:
+        md += [f"## GA duyarlılık taraması (ilk {b.N_SWEEP_MAPS} harita, 10 tohum ortancası; bir seferde bir parametre)", "",
+               "Ana karşılaştırmada önceden belirlenen kaynak değerleri kullanılır (µ 10, λ 20, k 2, çaprazlama 1,0, "
+               "mutasyon 0,1 [Mahmoudinazlou & Kwon 2023]); bu tablodan sonradan \"en iyi\" değer seçilmez.", "",
+               "| Varyant | µ / λ | Çaprazlama | Mutasyon | İHA | Bütçe | Harita | Ortalama puan | Ortalama makespan (s) | "
+               "GA > CBBA corrected (harita) |", "|---|---|---|---|---|---|---|---|---|---|"]
+        md += [f"| {r['variant']} | {r['params']['mu']} / {r['params']['lam']} | {_f(r['params']['p_cross'], 2)} | "
+               f"{_f(r['params']['p_mut'], 2)} | {r['n_uav']} | {r['budget']}× | {r['maps']} | {_f(r['mean_reward'], 3)} | "
+               f"{_f(r['mean_makespan_s'])} | {r['ga_wins']} |" for r in sw] + [""]
     if auth:
         md += ["## Bizim paper_compat ile yazarların sonuç dosyaları (aynı harita, aynı kalkış)", "",
                f"Birebir aynı (makespan, toplam süre ve tur): {sum(r['exact'] for r in auth)}/{len(auth)}.", "",

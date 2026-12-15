@@ -57,14 +57,32 @@ def test_entry_rule_is_nearest_end(problem):
 
 
 def test_checkpoints_monotone_and_deterministic(problem):
-    """Nesil sınırıyla (süreden bağımsız) aynı tohum aynı sonucu verir; sonraki kontrol anı daha kötü değildir."""
-    tick = iter(range(10 ** 9))
-    clock = lambda: next(tick) * 1e-3                                   # noqa: E731 — sahte, deterministik saat
-    r1 = ga.run_ga(problem, 5, [1e8, 2e8], pop_size=20, clock=clock, max_generations=15)
-    tick = iter(range(10 ** 9))
-    r2 = ga.run_ga(problem, 5, [1e8, 2e8], pop_size=20, clock=clock, max_generations=15)
+    """Yineleme sınırıyla (süreden bağımsız) aynı tohum aynı sonucu verir; sonraki kontrol anı daha kötü değildir."""
+    def clock_factory():
+        tick = iter(range(10 ** 9))
+        return lambda: next(tick) * 1e-3                                # sahte, deterministik saat
+    r1 = ga.run_ga(problem, 5, [1e8, 2e8], clock=clock_factory(), max_iterations=300)
+    r2 = ga.run_ga(problem, 5, [1e8, 2e8], clock=clock_factory(), max_iterations=300)
     assert r1[1e8]["best"].fitness == r2[1e8]["best"].fitness
-    tick = iter(range(10 ** 9))
-    r = ga.run_ga(problem, 5, [0.5, 3.0], pop_size=20, clock=clock)
+    r = ga.run_ga(problem, 5, [0.5, 3.0], clock=clock_factory())
     assert r[3.0]["best"].fitness >= r[0.5]["best"].fitness
-    assert r[3.0]["generations"] >= r[0.5]["generations"] and not math.isnan(r[3.0]["best"].fitness)
+    assert r[3.0]["evaluations"] >= r[0.5]["evaluations"] and not math.isnan(r[3.0]["best"].fitness)
+
+
+def test_mu_lambda_survivor_selection(problem):
+    """[MK23] Algoritma 1: nüfus µ+λ'ya ulaşınca en iyi µ kalır; her yinelemede 1 çocuk."""
+    def clock():
+        return 0.0
+    r = ga.run_ga(problem, 3, [1e9], mu=4, lam=6, clock=clock, max_iterations=60)[1e9]
+    assert r["evaluations"] == 4 + 60 and r["generations"] == 10           # 60 çocuk / λ = 6 -> 10 ayıklama
+
+
+def test_parameters_from_source():
+    assert (ga.MU, ga.LAMBDA, ga.TOURNAMENT_K, ga.P_CROSS, ga.P_MUT) == (10, 20, 2, 1.0, 0.1)   # [MK23] s. 9, 14, 18
+
+
+def test_legacy_generational_still_runs(problem):
+    tick = iter(range(10 ** 9))
+    r = ga.run_ga(problem, 1, [1e8], scheme="generational", pop_size=10, clock=lambda: next(tick) * 1e-3,
+                  max_generations=3)
+    assert r[1e8]["generations"] == 3

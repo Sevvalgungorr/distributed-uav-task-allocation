@@ -44,9 +44,21 @@ def test_paper_compat_matches_authors_on_a_small_map():
 def test_jobs_and_small_ga_job(tmp_path):
     js = d9_runner.jobs()
     assert sum(j[3].startswith("ga_s") for j in js) == 30 * 2 * 10
+    assert sum(j[3].startswith("gasw_") for j in js) == len(b.SWEEP) * b.N_SWEEP_MAPS * 2 * 10
+    assert all(j[4].endswith("cbba_corrected") for j in js if j[3].startswith("gasw_"))
     assert all(j[4].endswith("cbba_corrected") for j in js if j[3].startswith("ga_s"))
     m = json.loads(b.MAPS_JSON.read_text())
     x = "AC1_0017.json"
-    r = b.run_ga_job(x, 2, 1, m["depots"]["2"][x], 0.05, max_generations=2)
+    r = b.run_ga_job(x, 2, 1, m["depots"]["2"][x], 0.05, max_iterations=40)
     assert set(r["budgets"]) == {"1", "5"} and r["budgets"]["1"]["conflicts"] == 0
     assert r["budgets"]["1"]["reward"] == pytest.approx(r["budgets"]["1"]["ga_fitness"], rel=1e-12)
+
+
+def test_sweep_variant_changes_only_its_parameter():
+    m = json.loads(b.MAPS_JSON.read_text())
+    x = "AC1_0017.json"
+    r = b.run_ga_job(x, 2, 1, m["depots"]["2"][x], 0.05, max_iterations=20, variant="pm0.2")
+    assert r["params"] == dict(b.GA_BASE, p_mut=0.2) and r["method"] == "ga_pm0.2"
+    for v, ch in b.SWEEP.items():
+        base = {k: b.GA_BASE[k] for k in ch}
+        assert ch != base                                      # her varyant kaynaktaki değerden farklı
